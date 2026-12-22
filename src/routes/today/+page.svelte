@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import EmptyShapes from '#lib/components/EmptyShapes.svelte';
+	import PageHead from '#lib/components/PageHead.svelte';
 	import StartupFocus from '#lib/components/today/StartupFocus.svelte';
 	import StartupList from '#lib/components/today/StartupList.svelte';
 	import { app } from '#lib/state/app.svelte.js';
@@ -111,40 +112,22 @@
 <svelte:window {onkeydown} />
 
 <div class="flex flex-1 flex-col pb-36 lg:pb-0">
-	<!-- Header: one slim row, so the startup is the hero -->
-	<section class="border-b" aria-labelledby="today-heading">
-		<div
-			class="mx-auto flex min-h-12 w-full max-w-app flex-wrap items-center gap-x-6 gap-y-1 border-x px-4 py-2.5 lg:px-8"
-		>
-			{#if data.preview === 'loading'}
-				<div class="h-5 w-40 rounded-panel bg-sand" aria-hidden="true"></div>
-				<h1 id="today-heading" class="sr-only">Loading today’s startups</h1>
-			{:else}
-				<h1 id="today-heading" class="min-w-0 text-md font-medium break-words">
-					{#if data.preview === 'error'}
-						Today
-					{:else if undecided.length > 0}
-						<!-- Reads "5 new startups to check"; shows "5 to check" to keep the row slim. -->
-						<span class="tnum">{undecided.length}</span>
-						<span class="sr-only">{undecided.length === 1 ? 'new startup' : 'new startups'}</span>
-						to check
-					{:else if hasStartups}
-						All checked for today
-					{:else}
-						Nothing new today
-					{/if}
-				</h1>
-				{#if hasStartups && data.preview !== 'error'}
-					<p class="text-sm text-muted">
-						<span class="tnum font-medium text-ink">{app.counts.kept}</span> kept
-					</p>
-					<p class="text-sm text-muted">
-						<span class="tnum font-medium text-ink">{app.counts.skipped}</span> skipped
-					</p>
-				{/if}
-			{/if}
-		</div>
-	</section>
+	<PageHead
+		title="Pick startups"
+		line={data.preview === 'loading' || data.preview === 'error' || undecided.length > 0
+			? 'Keep the ones you’d want to work at.'
+			: hasStartups
+				? 'All checked for today.'
+				: 'Nothing new today.'}
+	>
+		{#if hasStartups && !data.preview}
+			<div class="flex gap-5 text-sm text-muted">
+				<p><span class="tnum font-medium text-ink">{undecided.length}</span> to check</p>
+				<p><span class="tnum font-medium text-ink">{app.counts.kept}</span> kept</p>
+				<p><span class="tnum font-medium text-ink">{app.counts.skipped}</span> skipped</p>
+			</div>
+		{/if}
+	</PageHead>
 
 	<!-- Work band -->
 	<div class="flex flex-1 flex-col">
@@ -209,15 +192,15 @@
 								</p>
 							{/if}
 							<Button href={resolve('/review')} variant="primary" class="mt-6">
-								Go to Review <span class="tnum">({app.draftsWaiting})</span>
+								Check emails <span class="tnum">({app.draftsWaiting})</span>
 							</Button>
 						</div>
 					{/if}
 
 					{#if hasStartups && (selected || lastId)}
-						<!-- Fixed on small screens (the page pads for it); in flow on desktop so it never covers content. -->
+						<!-- Fixed above the step bar on small screens (the page pads for it); in flow on desktop. -->
 						<div
-							class="fixed inset-x-0 bottom-0 z-30 border-t bg-paper pb-[env(safe-area-inset-bottom)] lg:static"
+							class="fixed inset-x-0 bottom-[calc(var(--app-bar)+env(safe-area-inset-bottom))] z-30 border-t bg-paper lg:static"
 						>
 							<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 lg:px-8 lg:py-4">
 								<p class="min-w-0 flex-1 basis-full text-sm sm:basis-0" aria-hidden="true">

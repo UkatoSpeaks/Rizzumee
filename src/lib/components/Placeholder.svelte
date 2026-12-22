@@ -1,14 +1,14 @@
 <script lang="ts">
-	let { title, note }: { title: string; note: string } = $props();
+	import PageHead from './PageHead.svelte';
+
+	let { title, line }: { title: string; line: string } = $props();
 </script>
 
 <svelte:head><title>{title} | Rizzume</title></svelte:head>
 
 <div class="flex flex-1 flex-col">
-	<div
-		class="relative mx-auto flex w-full max-w-app flex-1 flex-col border-x px-4 py-10 lg:px-6 lg:py-14"
-	>
-		<h1 class="heading-page">{title}</h1>
-		<p class="mt-4 text-lg text-muted">{note}</p>
+	<PageHead {title} {line} />
+	<div class="mx-auto w-full max-w-app flex-1 border-x px-4 py-10 lg:px-8">
+		<p class="text-muted">Not built yet. This screen comes in a later step.</p>
 	</div>
 </div>

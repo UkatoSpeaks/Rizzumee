@@ -1,13 +1,14 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (vibe: "ruled paper ledger, flat colour blocks, calm")
  * paper: #fcfcfb · accent: #d96f35 (main action only) · display: Host Grotesk · body: Host Grotesk
- * nav: top bar, wordmark + 5 links + sends left + DRY RUN · signature: the Today scene panel (sky, hills, one landmark per startup) beside the ruled list · states: loading, empty, error, full
+ * nav: top bar, wordmark + the three workflow steps (fixed bottom bar under 1024px) + Stats, Settings + sends left + Practice mode · signature: the Today scene panel (sky, hills, one landmark per startup) beside the ruled list · states: loading, empty, error, full
  * axes: light/grotesk/warm-orange · posture: ruled grid · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, one family and flat blocks risk monotony; the Today scene panel (72px name, full-colour sky) is the one loud surface and carries the rhythm */
 /* Hallmark · waive 80 · the Today scene panel is a drawn sky, hills and landmark by the owner's brief · it is decoration per startup, not a stand-in for a photograph; the startups have no pictures to show */
 /* Hallmark · waive 39b · startup list rows are full-width ruled buttons 85 to 110px tall, not controls · each startup row carries name, round, amount and score, so it stands taller than a 40px control */
 /* Hallmark · waive 19 · "cutting-edge" sits only in the aria-hidden generic email of scene 3, struck and dropped · it is the cliché Rizzume removes, shown so it can be crossed out */
 /* Hallmark · waive 67 · .stamp-mark holds READY FOR YOUR OK, VERIFIED and APPROVED · rubber stamps on paper in the story (DESIGN.md, Clippings), not labels */
-/* Owner decision, recorded: uppercase 13px field labels tracked 0.04em (and the DRY RUN tag). Hallmark gate 67 is Floor and stays open by the owner's explicit choice in the brief. */
+/* Owner decision, recorded: Review's email text is borderless until hovered or focused (gate 40), because the owner asked for text that is "edited by clicking it"; a light outline on hover and focus and the "Click any text to edit" hint carry the affordance. Fact clippings are buttons that wrap (49a) because they are quoted text, not labels. */
+/* Owner decision, recorded: uppercase 13px field labels tracked 0.04em. Hallmark gate 67 is Floor and stays open by the owner's explicit choice in the brief. */
 @import 'tailwindcss';
 @import './tokens.css';
 
@@ -30,6 +31,15 @@
 	}
 	* {
 		border-color: var(--color-line);
+	}
+	/* Height of the fixed step bar on small screens; page action bars sit on top of it. */
+	:root {
+		--app-bar: 0px;
+	}
+	@media (width < 64rem) {
+		:root {
+			--app-bar: 3.5rem;
+		}
 	}
 	::selection {
 		background: var(--color-sky);
@@ -135,6 +145,11 @@
 	}
 	.tnum {
 		font-variant-numeric: tabular-nums;
+	}
+	/* The orange highlighter stroke under the current step: ink on orange passes 4.7:1. */
+	.marker {
+		background: linear-gradient(var(--color-orange), var(--color-orange)) left 0 bottom 0.05em /
+			100% 0.4em no-repeat;
 	}
 
 	/* Today scene panel: the one full-colour surface (DESIGN.md, Scene panel). */

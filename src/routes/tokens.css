@@ -59,6 +59,9 @@
 	--color-green: #186b4c;
 	--color-navy: #314488;
 	--color-transparent: transparent;
+	/* The email sheet on Review, and the desk it lies on. */
+	--color-sheet: #ffffff;
+	--color-desk: color-mix(in srgb, var(--color-ink) 4%, var(--color-paper));
 	--color-newsprint: color-mix(in srgb, var(--color-sand) 45%, var(--color-paper));
 	--color-grid-on-sky: color-mix(in srgb, var(--color-ink) 22%, transparent);
 

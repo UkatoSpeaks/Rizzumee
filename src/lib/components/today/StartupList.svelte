@@ -35,9 +35,9 @@
 						type="button"
 						aria-current={active ? 'true' : undefined}
 						onclick={() => onselect(s.id)}
-						class="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-4 text-left transition-colors duration-150 ease-quick focus-visible:-outline-offset-2 lg:px-6 {active
-							? 'bg-sky'
-							: 'hover:bg-periwinkle'}"
+						class="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 border-l-[3px] px-4 py-4 text-left transition-colors duration-150 ease-quick focus-visible:-outline-offset-2 lg:px-6 {active
+							? 'border-ink bg-sand'
+							: 'border-transparent hover:bg-newsprint'}"
 					>
 						<span
 							data-scene={sceneFor(s.id)}

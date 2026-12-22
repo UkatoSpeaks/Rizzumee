@@ -89,7 +89,7 @@
 			href={startup.sourceUrl}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="font-medium text-navy underline hover:no-underline"
+			class="font-medium underline hover:no-underline"
 		>
 			{startup.sourceName}<span class="sr-only"> (opens in a new tab)</span>
 		</a>, funded <span class="whitespace-nowrap">{formatDate(startup.fundedAt)}</span>.

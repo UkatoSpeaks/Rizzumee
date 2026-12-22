@@ -1,16 +1,14 @@
 <script lang="ts">
-	import type { Draft, Startup } from '#lib/types/index.js';
+	import type { Draft, Fact } from '#lib/types/index.js';
 	import { tornClip } from '#lib/components/landing/torn.js';
 
 	let {
 		draft,
-		startup,
 		opening,
 		activeFact = $bindable(),
 		onfind
 	}: {
 		draft: Draft;
-		startup: Startup | undefined;
 		/** The opening as edited now, to say which facts it still uses. */
 		opening: string;
 		activeFact: number | null;
@@ -20,86 +18,92 @@
 
 	const used = (quote: string | null) =>
 		quote !== null && opening.toLowerCase().includes(quote.toLowerCase());
+	// Keep each fact's index: the email's highlights point at facts by index.
+	const indexed = $derived(draft.facts.map((fact, i) => ({ fact, i })));
+	const inEmail = $derived(indexed.filter((x) => used(x.fact.quote)));
+	const unused = $derived(indexed.filter((x) => !used(x.fact.quote)));
 </script>
 
-<div class="px-4 py-6 lg:px-6">
-	<h2 class="label">Person</h2>
-	<p class="mt-3 text-lg font-medium break-words">{draft.contact.name}</p>
-	<p class="text-muted">{draft.contact.role}{startup ? `, ${startup.name}` : ''}</p>
-	<p class="mt-3 text-sm break-all">{draft.contact.email}</p>
-	<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-		{#if draft.contact.verified}
-			<span class="tag bg-green text-paper">Verified</span>
-		{:else}
-			<span class="tag border border-gold bg-paper text-ink">Not verified</span>
+{#snippet clipping(fact: Fact, i: number, isUsed: boolean)}
+	<li>
+		<button
+			type="button"
+			class={['fact', { on: activeFact === i }]}
+			style="clip-path: {tornClip(11 + i * 7, 4)}; rotate: {i % 2 ? 0.6 : -0.6}deg"
+			aria-describedby={isUsed ? undefined : `fact-use-${i}`}
+			onfocus={() => (activeFact = i)}
+			onblur={() => (activeFact = null)}
+			onmouseenter={() => (activeFact = i)}
+			onmouseleave={() => (activeFact = null)}
+			onclick={() => isUsed && onfind(i)}
+		>
+			<span class="fact-text">{fact.text}</span>
+		</button>
+		<p class="mt-1.5 text-sm">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- external source link -->
+			<a
+				class="underline underline-offset-4"
+				href={fact.sourceUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				{fact.sourceName}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</p>
+		{#if !isUsed}
+			<p id="fact-use-{i}" class="text-sm text-muted">Not used in this email</p>
 		{/if}
-		<span class="text-sm text-muted">{draft.contact.emailSource}</span>
-	</div>
-</div>
+	</li>
+{/snippet}
 
-<div class="border-t px-4 py-6 lg:px-6">
-	<h2 class="label">Facts</h2>
-	<p class="mt-2 text-sm text-muted">Every line about them comes from one of these.</p>
-	<ul class="facts mt-4">
-		{#each draft.facts as fact, i (fact.text)}
-			{const inOpening = $derived(used(fact.quote))}
-			<li>
-				<button
-					type="button"
-					class={['fact', { on: activeFact === i }]}
-					style="clip-path: {tornClip(11 + i * 7, 4)}; rotate: {i % 2 ? 0.6 : -0.6}deg"
-					aria-describedby="fact-use-{i}"
-					onfocus={() => (activeFact = i)}
-					onblur={() => (activeFact = null)}
-					onmouseenter={() => (activeFact = i)}
-					onmouseleave={() => (activeFact = null)}
-					onclick={() => inOpening && onfind(i)}
-				>
-					<span class="fact-text">{fact.text}</span>
-				</button>
-				<p class="mt-2 text-sm">
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- external source link -->
-					<a
-						class="text-navy underline underline-offset-4"
-						href={fact.sourceUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						{fact.sourceName}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</p>
-				<p id="fact-use-{i}" class="text-sm text-muted">
-					{inOpening ? 'Highlighted in the opening' : 'Not used in the opening'}
-				</p>
-			</li>
-		{/each}
-	</ul>
+<div class="px-4 py-5 lg:px-5">
+	<h2 class="font-medium">Where this came from</h2>
+	{#if inEmail.length > 0}
+		<p class="mt-1 text-sm text-muted">Point at a fact to see its words in the email.</p>
+		<ul class="facts mt-4">
+			{#each inEmail as { fact, i } (fact.text)}
+				{@render clipping(fact, i, true)}
+			{/each}
+		</ul>
+	{:else}
+		<p class="mt-1 text-sm">No saved fact is quoted in the email right now.</p>
+	{/if}
+
+	{#if unused.length > 0}
+		<details class="mt-5">
+			<summary class="cursor-pointer text-sm font-medium">
+				<span class="tnum">{unused.length}</span>
+				more {unused.length === 1 ? 'fact' : 'facts'}
+			</summary>
+			<ul class="facts mt-4">
+				{#each unused as { fact, i } (fact.text)}
+					{@render clipping(fact, i, false)}
+				{/each}
+			</ul>
+		</details>
+	{/if}
+
+	<p class="mt-5 border-t pt-4 text-sm">
+		<span class="text-muted">Email address:</span>
+		{draft.contact.emailSource}
+	</p>
 </div>
 
 <style>
-	.tag {
-		display: inline-flex;
-		align-items: center;
-		height: 24px;
-		padding-inline: 12px;
-		border-radius: 999px;
-		font-size: var(--text-label);
-		font-weight: 500;
-	}
 	.facts {
 		display: grid;
-		gap: 1.25rem;
+		gap: 1rem;
 	}
 	/* A small newspaper clipping: the one material shared with the landing page. */
 	.fact {
 		display: block;
 		width: 100%;
-		padding: 12px 16px 16px;
+		padding: 10px 14px 14px;
 		background: var(--color-newsprint);
 		color: var(--color-ink);
 		font-family: var(--font-news);
-		font-size: var(--text-md);
+		font-size: var(--text-base);
 		line-height: 1.35;
 		text-align: left;
 		transition: background-color 150ms var(--ease-quick);

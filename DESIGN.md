@@ -21,19 +21,31 @@ The locked system. Every UI task and every Hallmark run reads this first, and al
 	--color-muted: #6b6862; /* inactive words, secondary text: 5.2:1 on paper */
 	--color-line: #d8d3c9; /* hairlines (decorative grid) */
 	--color-line-strong: #8c887f; /* control borders: 3.4:1 on paper */
-	--color-orange: #d96f35; /* the main action on a screen, nothing else */
-	--color-sky: #abcefe; /* active / highlighted block, AI-written opening */
-	--color-periwinkle: #c6d0e8; /* hover on rows, secondary blocks */
+	--color-orange: #d96f35; /* the main action, and the highlighter */
+	--color-sky: #abcefe; /* decoration only (landing hero, mark): never a state */
+	--color-periwinkle: #c6d0e8; /* decoration only; still the outline-button hover (shared with landing) */
 	--color-gold: #a98f4b; /* "not verified", caution. Never as text colour */
-	--color-sand: #e5dfd3; /* quiet blocks: score panel, attachment, tags */
-	--color-green: #186b4c; /* good, verified, replied */
-	--color-navy: #314488; /* DRY RUN tag, links */
+	--color-sand: #e5dfd3; /* selected: the chosen row in a list */
+	--color-green: #186b4c; /* verified, done, replied */
+	--color-navy: #314488; /* decoration only (landing) */
+	--color-sheet: #ffffff; /* the email sheet on Review */
+	--color-desk: ink 4% into paper; /* the surface the sheet lies on */
 	--font-sans: 'Host Grotesk', ui-sans-serif, system-ui, sans-serif;
 	--radius-panel: 8px; /* inner panels only */
 	--radius-pill: 999px; /* buttons, tags */
 	--rule: 1px;
 }
 ```
+
+### Colour meanings
+
+Each colour means one thing, on every app screen (Today, Review and the rest):
+
+- **Orange:** the main action on a screen, and the highlighter (the current step in the nav, words that came from a fact, the margin line beside the AI-written opening).
+- **Green:** verified or done.
+- **Sand:** selected. The chosen row in a list gets a sand fill and a 3px ink bar on its left edge. Hover is newsprint (sand mixed into paper).
+- **Blue (sky, periwinkle, navy):** decoration only. It never marks a state: not selected, not active, not "practice", not a link.
+- Links are ink and underlined.
 
 ### Contrast pairs (checked, WCAG AA)
 
@@ -43,8 +55,10 @@ The locked system. Every UI task and every Hallmark run reads this first, and al
 | muted on paper       | 5.2:1 | inactive list words, meta                       |
 | ink on orange        | 4.7:1 | primary button text (never white on orange)     |
 | ink on sky / sand    | 9:1+  | text inside blocks                              |
-| paper on green, navy | 6:1+  | tags                                            |
-| green, navy on paper | 6:1+  | status words, links                             |
+| paper on green       | 6:1+  | tags                                            |
+| green on paper       | 6:1+  | status words                                    |
+| muted on desk        | 4.9:1 | hints above the email                           |
+| line-strong on sheet | 3.4:1 | hover and focus outline on editable email text  |
 | orange, gold, sky    | <4.5  | never as text colour on paper; blocks/fill only |
 
 ### Scene palettes (Today's focused startup)
@@ -94,9 +108,9 @@ Empty states keep the old square, half-disc and dot at 64-96px until the new mar
 - **Primary button:** orange fill, ink text, pill, 40px tall (44px hit area), weight 500. One per screen.
 - **Secondary button:** paper fill, 1px `--color-line-strong` border, ink text, pill, same height.
 - **Quiet button:** text only, ink, underline on hover (Undo, Reject).
-- **Tag:** pill, 24px, 13px text, sentence case. Fills: sand (neutral), green + paper text (verified), paper with gold 1px border and ink text (not verified), navy + paper text (DRY RUN, uppercase, the one exception).
-- **Ruled list:** rows separated by hairlines, no boxes. Active row is a flat sky block. Hover is periwinkle.
-- **Inner panel:** 8px radius, sand or sky fill, no border, no shadow (score, AI opening, attachment).
+- **Tag:** pill, 24px, 13px text, sentence case. Fills: sand (neutral), green + paper text ("Email verified"), paper with gold 1px border and ink text ("Email not verified").
+- **Ruled list:** rows separated by hairlines, no boxes. Selected row: sand fill and a 3px ink bar on the left edge. Hover is newsprint.
+- **Inner panel:** 8px radius, sand fill, no border, no shadow.
 - **Field:** no box by default; a label above, a hairline below. Focus: 2px ink outline.
 - **Keyboard hint:** `kbd` in a 1px line-strong pill, 12px, shown on desktop only.
 - **Scene panel (Today only):** the focused startup. Full width of its column, no radius, no border. Sky is a vertical gradient (top to bottom), a fine grain over it (SVG noise, 7% opacity, multiply), two hills along the bottom and one landmark standing on the far hill, near the right edge (clear of the text). Height: `clamp(300px, 100dvh - 430px, 520px)` on desktop, content height on mobile. Holds only: name, one-line description, amount line ("$3.2M Seed, 12 days ago"; the age never wraps).
@@ -136,20 +150,45 @@ Every data region has four states: loading (hairline skeleton in the shape of th
 - Invented stats, testimonials or logos.
 - An "approve all" control, anywhere.
 
+## App nav (every app screen)
+
+The nav says where you are in one workflow. Someone new should know in 3 seconds where they are and what to press next.
+
+- **Left:** the mark and "Rizzume", linking to `/`.
+- **Centre:** the workflow as three steps joined by short hairlines: `1 Pick startups` (/today), `2 Check emails` (/review), `3 Track replies` (/pipeline). The number is plain text. A count shows in a small ink pill only when something is waiting.
+- **Current step:** ink, weight 500, with a thick orange highlighter stroke under the words. Other steps are ink at 400 (never pale grey); hover underlines.
+- **Right:** Stats and Settings as quieter muted links (in a Menu below 1280px), "7 sends left", then the **Practice mode** pill.
+- **Practice mode** (shown while `DRY_RUN=true`): an outline pill. Hover, focus or tap shows "Nothing is really sent. Approved emails are only saved." in a small paper tooltip; Escape or a tap elsewhere hides it. Screen readers get it as the button's description.
+- **Unbuilt pages** carry a small muted "Soon".
+- **Under 1024px:** top bar has the mark, Practice mode and Menu (Stats, Settings, sends left on phones). The three steps sit in a fixed bottom bar (56px plus the safe area), each step's count as words below its label ("5 waiting", "Soon"). `--app-bar` holds that height; page action bars sit on top of it, never over it.
+
+## Page heading (every app screen)
+
+`PageHead`: a 28px title and one line saying what to do, ruled below. Counts or a status go on the right.
+
+- Pick startups: "Keep the ones you’d want to work at." (then "All checked for today." when done)
+- Check emails: "Read it, fix it, then approve it."
+- Unbuilt pages say what they will be for, and "Not built yet" below.
+
 ## Review (`/review`)
 
-A daily screen: calm and fast. It borrows two materials from the landing page (newsprint clippings for facts, the orange highlighter) and the rubber stamp. No scroll animation.
+A daily screen: calm and fast. One focus, the email. It borrows the newsprint clippings and the orange highlighter from the landing page, and the rubber stamp. No scroll animation.
 
-- **Layout:** 1024px and up: drafts waiting (3 columns), the email (6), person and facts (3). From 768px: drafts as a row of buttons on top, then the email, then person and facts. Under 768px: "Draft 1 of 3" with Previous and Next, and the actions fixed at the bottom.
-- **Email:** To and Subject are plain fields. The opening sits in a sky inner panel (AI-written). Words that rest on a saved fact carry a soft orange highlight (orange mixed 45% into paper; ink text stays above 4.5:1). The body comes from the template, with the note "Edits here change only this email". The resume is a sand row with an Attach checkbox.
-- **Facts:** small newsprint clippings in Newsreader, torn edges, rotation within ±0.6deg, no shadow. Under each, the source as a link and "Highlighted in the opening" or "Not used in the opening". Focusing or hovering a fact turns its words full orange in the opening and dims the others; clicking selects them.
-- **Actions:** sticky at the bottom of the email column from 768px, so Approve is always in reach. Reject (quiet), Rewrite opening (outline), Approve and send (primary). One message line above them: rewrite confirmation, "Restore previous", "Rejected … Undo", or "Logged, not sent."
+- **Layout:** 1280px and up: drafts list (224px), the email, "Where this came from" (304px). From 1024px: the sources fold into a "Show sources" button so the email has room; pressing it brings the panel back as a third column. From 768px: drafts as a row of buttons on top. Under 768px: Previous, "Draft 1 of 3", Next.
+- **Drafts list:** slim rows, startup name and person only. Selected: sand and the ink bar.
+- **Above the email, once:** "Rhea Castellan, Co-founder and CTO at Brightfold" with "Email verified" or "Email not verified" beside it, then the hint "Click any text to edit. Changes stay in this email."
+- **The email:** one white sheet (max 736px) on the desk colour, 1px hairline, 8px radius, 17px text at 1.6. To and Subject are two compact lines with muted prefixes. Then the opening, the body and the signature flow as one message, and the attachment ends it (checkbox, file name, "attached"). No boxes and no field labels inside the sheet.
+- **Editing:** every piece of text is a borderless field. Hover shows a 1px line-strong outline, focus a 2px one.
+- **AI-written opening:** a thin (2px) orange line in the sheet's left margin and the small note "Written by AI, check this part" above it. Words that rest on a saved fact keep the soft orange highlight (orange 45% into paper).
+- **Where this came from:** only the facts the email uses, as small clippings with their source link. Unused facts sit behind "1 more fact". Pointing at a fact turns its words full orange in the email and dims the others; pointing at highlighted words in the email lights their fact. Clicking a fact selects its words. Last line: where the email address came from.
+- **Bottom bar:** sticky, above the step bar on small screens. Reject as quiet text on the left, then "Draft 1 of 3"; Rewrite opening (outline) and Approve (primary) on the right. In practice mode Approve reads "Approve (practice)". The message line (rewrite confirmation, "Restore previous", "Rejected … Undo", "Saved, not sent.") sits above the buttons.
 - **Approve:** disabled with the reason in words (daily limit, bad address, empty subject or opening). An unverified address, or one typed by hand, needs the tick "I know this address is not verified". The dialog shows recipient, subject and file. On confirm: the green APPROVED stamp lands over the opening (200ms scale and fade; none under reduced motion), then the next draft opens after 900ms.
 - **Rewrite:** if the opening was edited by hand, it asks first; any rewrite can be restored once.
+- **At 1440 x 900** the whole sample email, To to attachment, and the bottom bar are visible without scrolling.
 
 ## Landing page (`/`)
 
-The one marketing page. Its idea: **a funding news clipping turns into a cold email.** Every animation serves that story. Same tokens, grid lines, dots and Host Grotesk as the app; its own layout (no app nav, no sends counter, no DRY RUN tag).
+The one marketing page. Its idea: **a funding news clipping turns into a cold email.** Every animation serves that story. Same tokens, grid lines, dots and Host Grotesk as the app; its own layout (no app nav, no sends counter, no Practice mode pill).
 
 ### Clippings (the only new material)
 

@@ -26,7 +26,7 @@
 {:else}
 	<div class="flex min-h-dvh flex-col">
 		<AppNav />
-		<main class="flex flex-1 flex-col">
+		<main class="flex flex-1 flex-col pb-[calc(var(--app-bar)+env(safe-area-inset-bottom))]">
 			{@render children()}
 		</main>
 	</div>

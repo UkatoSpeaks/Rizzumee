@@ -8,8 +8,7 @@ test('root is the landing page and does not redirect', async ({ page }) => {
 		'They just raised. Shoot your shot.'
 	);
 	// Its own layout: none of the app chrome.
-	// Case-sensitive: the FAQ says "Dry run" in a sentence; the app's tag says DRY RUN.
-	await expect(page.getByText(/DRY RUN/)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Practice mode' })).toHaveCount(0);
 	await expect(page.getByText(/sends? left/)).toHaveCount(0);
 	await page.getByRole('link', { name: 'Open Rizzume' }).first().click();
 	await expect(page).toHaveURL(/\/today$/);
@@ -65,25 +64,35 @@ test('floating nav FAQ link lands on the questions', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Questions people ask' })).toBeInViewport();
 });
 
-test('Today still has the app nav', async ({ page }) => {
+test('Today has the app nav with the three steps and Practice mode', async ({ page }) => {
 	await page.goto('/today');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('new startups to check');
-	await expect(page.getByText('DRY RUN')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pick startups');
+	const steps = page.getByRole('navigation', { name: 'Steps' }).filter({ visible: true });
+	await expect(steps.locator('a[aria-current="page"]')).toContainText('Pick startups');
+	await expect(steps.getByRole('link', { name: /Track replies/ })).toContainText('Soon');
+
+	const practice = page.getByRole('button', { name: 'Practice mode' });
+	await practice.focus();
+	await expect(page.getByRole('tooltip')).toHaveText(
+		'Nothing is really sent. Approved emails are only saved.'
+	);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('tooltip')).toBeHidden();
 });
 
 test('Keep moves on, Undo brings it back, counts follow', async ({ page }) => {
 	await page.goto('/today');
-	const h1 = page.getByRole('heading', { level: 1 });
-	await expect(h1).toHaveText('5 new startups to check');
+	const left = (n: number) => page.getByText(`${n} to check`, { exact: true });
+	await expect(left(5)).toBeVisible();
 	const first = await page.locator('#focus-name').innerText();
 
 	await page.getByRole('button', { name: /^Keep/ }).click();
-	await expect(h1).toHaveText('4 new startups to check');
+	await expect(left(4)).toBeVisible();
 	await expect(page.locator('#focus-name')).not.toHaveText(first);
 	await expect(page.getByText('Kept, waiting for research')).toBeVisible();
 
 	await page.keyboard.press('u');
-	await expect(h1).toHaveText('5 new startups to check');
+	await expect(left(5)).toBeVisible();
 	await expect(page.locator('#focus-name')).toHaveText(first);
 	await expect(page.locator('#focus-name')).toBeFocused();
 });
@@ -92,7 +101,7 @@ test('shortcuts decide every startup, then the empty state shows', async ({ page
 	await page.goto('/today');
 	await page.locator('#focus-name').waitFor();
 	for (const k of ['k', 's', 'k', 'k', 's']) await page.keyboard.press(k);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('All checked for today');
+	await expect(page.getByText('All checked for today.', { exact: true })).toBeVisible();
 	await expect(page.getByText('3 kept, 2 skipped.', { exact: false })).toBeVisible();
 });
 

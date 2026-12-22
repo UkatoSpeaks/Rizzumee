@@ -2,4 +2,4 @@
 	import Placeholder from '#lib/components/Placeholder.svelte';
 </script>
 
-<Placeholder title="Settings" note="Not built yet. This screen comes in a later step." />
+<Placeholder title="Settings" line="Your template, resume and daily limit." />
