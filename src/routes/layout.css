@@ -1,0 +1,257 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (vibe: "ruled paper ledger, flat colour blocks, calm")
+ * paper: #fcfcfb · accent: #d96f35 (main action only) · display: Host Grotesk · body: Host Grotesk
+ * nav: top bar, wordmark + 5 links + sends left + DRY RUN · signature: the Today scene panel (sky, hills, one landmark per startup) beside the ruled list · states: loading, empty, error, full
+ * axes: light/grotesk/warm-orange · posture: ruled grid · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, one family and flat blocks risk monotony; the Today scene panel (72px name, full-colour sky) is the one loud surface and carries the rhythm */
+/* Hallmark · waive 80 · the Today scene panel is a drawn sky, hills and landmark by the owner's brief · it is decoration per startup, not a stand-in for a photograph; the startups have no pictures to show */
+/* Hallmark · waive 39b · startup list rows are full-width ruled buttons 85 to 110px tall, not controls · each startup row carries name, round, amount and score, so it stands taller than a 40px control */
+/* Hallmark · landing (/) · waive 19 · "cutting-edge" appears only struck through, as the template's banned phrase in Before/After · it is the example of what Rizzume removes */
+/* Hallmark · landing (/) · waive 58, 59, 71 · the Product section is the real Today panel (owner's brief) and sections meet on ruled hairlines by DESIGN.md, not on gaps · hero paragraph is the owner's own 20-word line */
+/* Hallmark · landing hero · waive 67 on .stamp · "READY FOR YOUR OK" is the owner's rubber-stamp text, a physical object in the desk scene, not a label (DESIGN.md, Clippings) */
+/* Owner decision, recorded: uppercase 13px field labels tracked 0.04em (and the DRY RUN tag). Hallmark gate 67 is Floor and stays open by the owner's explicit choice in the brief. */
+@import 'tailwindcss';
+@import './tokens.css';
+
+@layer base {
+	html,
+	body {
+		overflow-x: clip;
+	}
+	html {
+		font-family: var(--font-sans);
+		background: var(--color-paper);
+		color: var(--color-ink);
+		-webkit-font-smoothing: antialiased;
+		font-synthesis: none;
+	}
+	body {
+		font-size: var(--text-base);
+		line-height: 1.5;
+		min-height: 100dvh;
+	}
+	* {
+		border-color: var(--color-line);
+	}
+	::selection {
+		background: var(--color-sky);
+		color: var(--color-ink);
+	}
+	:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+	h1,
+	h2,
+	h3 {
+		overflow-wrap: break-word;
+		min-width: 0;
+		text-wrap: balance;
+	}
+	a {
+		text-underline-offset: 0.16em;
+		text-decoration-thickness: 1px;
+	}
+	button,
+	input,
+	select,
+	textarea {
+		font: inherit;
+	}
+}
+
+@layer components {
+	/* Small uppercase field label (owner's request, see waiver above). */
+	.label {
+		font-size: var(--text-label);
+		font-weight: 500;
+		line-height: 1.2;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--color-muted);
+	}
+	.heading-page {
+		overflow-wrap: break-word;
+		min-width: 0;
+		font-size: var(--text-2xl);
+		font-weight: 500;
+		line-height: 1;
+		letter-spacing: -0.02em;
+	}
+	@media (min-width: 64rem) {
+		.heading-page {
+			font-size: var(--text-3xl);
+		}
+	}
+	.heading-panel {
+		overflow-wrap: break-word;
+		min-width: 0;
+		font-size: var(--text-xl);
+		font-weight: 500;
+		line-height: 1.1;
+		letter-spacing: -0.015em;
+	}
+	@media (min-width: 64rem) {
+		.heading-panel {
+			font-size: var(--text-2xl);
+			line-height: 1;
+			letter-spacing: -0.02em;
+		}
+	}
+	/* A grid dot: sits centred on the intersection of two hairlines. */
+	.grid-dot {
+		position: absolute;
+		width: 7px;
+		height: 7px;
+		border-radius: 999px;
+		background: var(--color-ink);
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+	.kbd {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 20px;
+		height: 20px;
+		padding-inline: 4px;
+		border: 1px solid var(--color-line-strong);
+		border-radius: 999px;
+		font-size: var(--text-kbd);
+		font-weight: 500;
+		line-height: 1;
+		color: var(--color-ink);
+	}
+	.tnum {
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Today scene panel: the one full-colour surface (DESIGN.md, Scene panel). */
+	[data-scene='morning'] {
+		--sky-top: var(--color-scene-morning-sky-top);
+		--sky-bottom: var(--color-scene-morning-sky-bottom);
+		--hill-far: var(--color-scene-morning-hill-far);
+		--hill-near: var(--color-scene-morning-hill-near);
+		--landmark: var(--color-scene-morning-landmark);
+	}
+	[data-scene='dusk'] {
+		--sky-top: var(--color-scene-dusk-sky-top);
+		--sky-bottom: var(--color-scene-dusk-sky-bottom);
+		--hill-far: var(--color-scene-dusk-hill-far);
+		--hill-near: var(--color-scene-dusk-hill-near);
+		--landmark: var(--color-scene-dusk-landmark);
+	}
+	[data-scene='mint'] {
+		--sky-top: var(--color-scene-mint-sky-top);
+		--sky-bottom: var(--color-scene-mint-sky-bottom);
+		--hill-far: var(--color-scene-mint-hill-far);
+		--hill-near: var(--color-scene-mint-hill-near);
+		--landmark: var(--color-scene-mint-landmark);
+	}
+	[data-scene='lilac'] {
+		--sky-top: var(--color-scene-lilac-sky-top);
+		--sky-bottom: var(--color-scene-lilac-sky-bottom);
+		--hill-far: var(--color-scene-lilac-hill-far);
+		--hill-near: var(--color-scene-lilac-hill-near);
+		--landmark: var(--color-scene-lilac-landmark);
+	}
+	[data-scene='lemon'] {
+		--sky-top: var(--color-scene-lemon-sky-top);
+		--sky-bottom: var(--color-scene-lemon-sky-bottom);
+		--hill-far: var(--color-scene-lemon-hill-far);
+		--hill-near: var(--color-scene-lemon-hill-near);
+		--landmark: var(--color-scene-lemon-landmark);
+	}
+	.scene {
+		background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
+	}
+	/* The near hill is a hard stop in the gradient, not a border, so it follows the rounded corners. */
+	.scene-swatch {
+		background: linear-gradient(
+			to bottom,
+			var(--sky-top),
+			var(--sky-bottom) 68%,
+			var(--hill-near) 68%
+		);
+		border-radius: 3px;
+	}
+	/* Fine paper grain over the sky; noise only, so it carries no colour of its own. */
+	.grain {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		opacity: 0.07;
+		mix-blend-mode: multiply;
+		pointer-events: none;
+	}
+	.hero-title {
+		overflow-wrap: break-word;
+		min-width: 0;
+		font-size: 48px;
+		font-weight: 500;
+		line-height: 0.98;
+		letter-spacing: -0.03em;
+	}
+	.section-head {
+		overflow-wrap: break-word;
+		min-width: 0;
+		font-size: var(--text-2xl);
+		font-weight: 500;
+		line-height: 1.02;
+		letter-spacing: -0.025em;
+	}
+	@media (min-width: 48rem) {
+		.hero-title {
+			font-size: 64px;
+		}
+	}
+	@media (min-width: 64rem) {
+		.hero-title {
+			font-size: var(--text-hero);
+		}
+		.section-head {
+			font-size: var(--text-display);
+		}
+	}
+	.scene-name {
+		font-size: var(--text-3xl);
+		font-weight: 500;
+		line-height: 0.95;
+		letter-spacing: -0.03em;
+	}
+	.scene-name[data-long] {
+		font-size: 36px;
+	}
+	@media (min-width: 64rem) {
+		.scene-name {
+			font-size: 64px;
+		}
+		.scene-name[data-long] {
+			font-size: 48px;
+		}
+	}
+	@media (min-width: 80rem) {
+		.scene-name {
+			font-size: var(--text-scene);
+		}
+	}
+	.scene-amount {
+		font-size: 24px;
+		font-weight: 500;
+		line-height: 1.1;
+		letter-spacing: -0.015em;
+	}
+	@media (min-width: 64rem) {
+		.scene-amount {
+			font-size: var(--text-amount);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

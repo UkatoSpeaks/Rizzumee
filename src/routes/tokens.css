@@ -1,0 +1,116 @@
+/* Rizzume tokens. The source of truth for colour, type and shape (see DESIGN.md).
+ * Declared in @theme so Tailwind emits them at :root and builds utilities from them. */
+
+@font-face {
+	font-family: 'Host Grotesk';
+	font-style: normal;
+	font-weight: 400 500;
+	font-display: swap;
+	src: url('/fonts/host-grotesk-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: 'Host Grotesk';
+	font-style: normal;
+	font-weight: 400 500;
+	font-display: swap;
+	src: url('/fonts/host-grotesk-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
+		U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+	font-family: 'Newsreader';
+	font-style: normal;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/newsreader-latin.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'Newsreader';
+	font-style: italic;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/newsreader-latin-italic.woff2') format('woff2');
+}
+
+@theme {
+	/* Drop Tailwind's default palette and type scale so only these tokens exist. */
+	--color-*: initial;
+	--text-*: initial;
+	--font-*: initial;
+
+	--color-paper: #fcfcfb;
+	--color-ink: #242320;
+	--color-muted: #6b6862;
+	--color-line: #d8d3c9;
+	--color-line-strong: #8c887f;
+	--color-orange: #d96f35;
+	--color-orange-hover: #e2844f;
+	--color-sky: #abcefe;
+	--color-periwinkle: #c6d0e8;
+	--color-gold: #a98f4b;
+	--color-sand: #e5dfd3;
+	--color-green: #186b4c;
+	--color-navy: #314488;
+	--color-transparent: transparent;
+	--color-newsprint: color-mix(in srgb, var(--color-sand) 45%, var(--color-paper));
+	--color-grid-on-sky: color-mix(in srgb, var(--color-ink) 22%, transparent);
+
+	/* Today scene panels: every value is 5.2:1 or more against ink (see DESIGN.md). */
+	--color-scene-morning-sky-top: #a9cdfb;
+	--color-scene-morning-sky-bottom: #f5e6d3;
+	--color-scene-morning-hill-far: #b5d0a0;
+	--color-scene-morning-hill-near: #7fae78;
+	--color-scene-morning-landmark: #e07a3f;
+	--color-scene-dusk-sky-top: #f4b8a3;
+	--color-scene-dusk-sky-bottom: #fbe3cf;
+	--color-scene-dusk-hill-far: #e0a68f;
+	--color-scene-dusk-hill-near: #c98a74;
+	--color-scene-dusk-landmark: #7f9be0;
+	--color-scene-mint-sky-top: #b6e3d2;
+	--color-scene-mint-sky-bottom: #eef4df;
+	--color-scene-mint-hill-far: #93c9ae;
+	--color-scene-mint-hill-near: #6fb194;
+	--color-scene-mint-landmark: #e9a23b;
+	--color-scene-lilac-sky-top: #cdc8f3;
+	--color-scene-lilac-sky-bottom: #f4e8ef;
+	--color-scene-lilac-hill-far: #b3abe4;
+	--color-scene-lilac-hill-near: #968ed8;
+	--color-scene-lilac-landmark: #e07a6a;
+	--color-scene-lemon-sky-top: #f3dc86;
+	--color-scene-lemon-sky-bottom: #fbf2d6;
+	--color-scene-lemon-hill-far: #dcc06a;
+	--color-scene-lemon-hill-near: #c4a44e;
+	--color-scene-lemon-landmark: #5fa8c8;
+
+	--font-sans: 'Host Grotesk', ui-sans-serif, system-ui, sans-serif;
+	/* Clippings only (DESIGN.md, Landing page). */
+	--font-news: 'Newsreader', Georgia, serif;
+
+	--text-kbd: 12px;
+	--text-label: 13px;
+	--text-sm: 14px;
+	--text-base: 16px;
+	--text-md: 17px;
+	--text-lg: 20px;
+	--text-xl: 28px;
+	--text-2xl: 40px;
+	--text-3xl: 44px;
+	--text-amount: 32px;
+	--text-score: 56px;
+	--text-scene: 72px;
+	--text-display: 56px;
+	--text-hero: 80px;
+
+	--radius-panel: 8px;
+
+	--ease-quick: cubic-bezier(0.2, 0, 0, 1);
+
+	--container-app: 1280px;
+}

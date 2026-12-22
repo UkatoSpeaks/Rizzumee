@@ -1,0 +1,168 @@
+# Design: Rizzume
+
+The locked system. Every UI task and every Hallmark run reads this first, and all screens share it. Change it on purpose; this file is the rule.
+
+## System
+
+- Genre: modern-minimal, app screen (a daily tool, not a landing page: no hero, no marketing sections)
+- Theme: custom. Vibe: "ruled paper ledger, flat colour blocks, calm"
+- Principle source: causaprima.com (principles only, nothing copied)
+- Structure: visible 1px hairlines are the layout. No floating cards, no shadows.
+- One exception to "flat": the **scene panel** on Today (see below). It is the only full-colour, illustrated surface in the app.
+
+## Tokens
+
+`src/routes/tokens.css` is the source of truth. Roles:
+
+```css
+:root {
+	--color-paper: #fcfcfb; /* page */
+	--color-ink: #242320; /* text, dots, strong rules */
+	--color-muted: #6b6862; /* inactive words, secondary text: 5.2:1 on paper */
+	--color-line: #d8d3c9; /* hairlines (decorative grid) */
+	--color-line-strong: #8c887f; /* control borders: 3.4:1 on paper */
+	--color-orange: #d96f35; /* the main action on a screen, nothing else */
+	--color-sky: #abcefe; /* active / highlighted block, AI-written opening */
+	--color-periwinkle: #c6d0e8; /* hover on rows, secondary blocks */
+	--color-gold: #a98f4b; /* "not verified", caution. Never as text colour */
+	--color-sand: #e5dfd3; /* quiet blocks: score panel, attachment, tags */
+	--color-green: #186b4c; /* good, verified, replied */
+	--color-navy: #314488; /* DRY RUN tag, links */
+	--font-sans: 'Host Grotesk', ui-sans-serif, system-ui, sans-serif;
+	--radius-panel: 8px; /* inner panels only */
+	--radius-pill: 999px; /* buttons, tags */
+	--rule: 1px;
+}
+```
+
+### Contrast pairs (checked, WCAG AA)
+
+| Pair                 | Ratio | Use                                             |
+| -------------------- | ----- | ----------------------------------------------- |
+| ink on paper         | 15:1  | all text                                        |
+| muted on paper       | 5.2:1 | inactive list words, meta                       |
+| ink on orange        | 4.7:1 | primary button text (never white on orange)     |
+| ink on sky / sand    | 9:1+  | text inside blocks                              |
+| paper on green, navy | 6:1+  | tags                                            |
+| green, navy on paper | 6:1+  | status words, links                             |
+| orange, gold, sky    | <4.5  | never as text colour on paper; blocks/fill only |
+
+### Scene palettes (Today's focused startup)
+
+Five scenes, picked per startup by a stable hash of its id (`sceneFor` in `src/lib/today.ts`), so a startup keeps its scene everywhere (panel and Up next swatch). Tokens live in `tokens.css` as `--color-scene-<name>-<role>`.
+
+| Scene   | Sky top | Sky bottom | Far hill | Near hill | Landmark | Shape           |
+| ------- | ------- | ---------- | -------- | --------- | -------- | --------------- |
+| morning | #a9cdfb | #f5e6d3    | #b5d0a0  | #7fae78   | #e07a3f  | arch            |
+| dusk    | #f4b8a3 | #fbe3cf    | #e0a68f  | #c98a74   | #7f9be0  | stepped tower   |
+| mint    | #b6e3d2 | #eef4df    | #93c9ae  | #6fb194   | #e9a23b  | needle and disc |
+| lilac   | #cdc8f3 | #f4e8ef    | #b3abe4  | #968ed8   | #e07a6a  | dome on a drum  |
+| lemon   | #f3dc86 | #fbf2d6    | #dcc06a  | #c4a44e   | #5fa8c8  | three masts     |
+
+Rule: every scene colour is at least 5.2:1 against ink, so ink text passes AA wherever it lands, even over a hill or the landmark. All text on the panel is ink. A new scene must pass the same check.
+
+## Type
+
+- One family: Host Grotesk, self-hosted woff2 in `static/fonts`. Weights 400 and 500 only.
+- Page heading: 44px (40 on mobile), weight 500, line-height 1, letter-spacing -0.02em.
+- Panel heading: 28px, 500, line-height 1.1, -0.015em.
+- Body: 16px (17px in the email editor), 400, line-height 1.5.
+- Label: 13px, 500, uppercase, letter-spacing 0.04em, muted. Used for field names (Round, Amount, To, Subject) and column heads only. Never a heading above a heading.
+- Scene name (Today panel): 72px desktop, 64px from 1024 to 1279px, 44px under 1024, weight 500, line-height 0.95, -0.03em. Names over 30 characters step down to 48px (36 on mobile) so they fit in three lines without pushing the score below the fold.
+- Scene amount: 32px (24 on mobile), 500, line-height 1.1. The second biggest thing on Today.
+- Score figure: 56px (44 on mobile), 500, line-height 1.
+- Numbers: `font-variant-numeric: tabular-nums` wherever figures line up.
+- Lists of words: active item in ink, the rest in muted.
+
+## Grid
+
+- Container: max 1280px, centred. At wider screens the gutters grow, the grid does not.
+- Hairlines: 1px `--color-line`. Horizontal rules run the full viewport width; vertical rules divide the container's columns.
+- Dots: 7px solid ink squares-rounded-to-circles placed on key intersections (the corners of the focused panel, the nav rule meeting a column rule). At most four per screen.
+- Spacing scale: 4, 8, 12, 16, 24, 32, 48, 64.
+- Breakpoints: stacked under 1024px; mobile layout under 640px. No horizontal scroll at 375px.
+
+- Left edge: every section on a screen starts its text at the same x: 16px on mobile, 32px on desktop, inside the container (nav wordmark included).
+
+## Mark
+
+Being redrawn: an envelope in 2-3 flat shapes, ink and sky only, that reads at 24px. Three options are on the table; the owner picks one and this section records it. Until then the nav shows option A (ink envelope, sky flap).
+Empty states keep the old square, half-disc and dot at 64-96px until the new mark is chosen.
+
+## Components
+
+- **Primary button:** orange fill, ink text, pill, 40px tall (44px hit area), weight 500. One per screen.
+- **Secondary button:** paper fill, 1px `--color-line-strong` border, ink text, pill, same height.
+- **Quiet button:** text only, ink, underline on hover (Undo, Reject).
+- **Tag:** pill, 24px, 13px text, sentence case. Fills: sand (neutral), green + paper text (verified), paper with gold 1px border and ink text (not verified), navy + paper text (DRY RUN, uppercase, the one exception).
+- **Ruled list:** rows separated by hairlines, no boxes. Active row is a flat sky block. Hover is periwinkle.
+- **Inner panel:** 8px radius, sand or sky fill, no border, no shadow (score, AI opening, attachment).
+- **Field:** no box by default; a label above, a hairline below. Focus: 2px ink outline.
+- **Keyboard hint:** `kbd` in a 1px line-strong pill, 12px, shown on desktop only.
+- **Scene panel (Today only):** the focused startup. Full width of its column, no radius, no border. Sky is a vertical gradient (top to bottom), a fine grain over it (SVG noise, 7% opacity, multiply), two hills along the bottom and one landmark standing on the far hill, near the right edge (clear of the text). Height: `clamp(300px, 100dvh - 430px, 520px)` on desktop, content height on mobile. Holds only: name, one-line description, amount line ("$3.2M Seed, 12 days ago"; the age never wraps).
+- **Score row:** ruled top and bottom, two columns. Left: score figure, "/ 100", a two-word verdict. Right: reasons as plain text, each led by a 14px tick (green, fits) or cross (muted, misses) with "Fits:" / "Misses:" for screen readers. No pills, no panel fill.
+- **Meta line:** one 14px muted line under the score row: location, domain, source link, funded date. Dates never wrap.
+- **Up next row:** 16px scene swatch (that startup's sky gradient with its near-hill colour along the bottom), name in ink, clamped to 2 lines, score on the right. Sorted by score, highest first.
+- **Dialog:** paper, 1px ink border, 8px radius, ink backdrop at 40%. Used only for "Approve and send".
+
+## States
+
+Every data region has four states: loading (hairline skeleton in the shape of the content), empty (mark shapes + one line + one action), error (what broke + Try again), full. Sample-data pages preview them with `?state=loading|empty|error`.
+
+## Motion
+
+- Character: brisk. 150-250ms, `cubic-bezier(0.2, 0, 0, 1)`, `transform`, `opacity` and `background-color` only.
+- Only for feedback and state change: row focus, panel swap, toast, dialog.
+- Today decisions: Keep slides the scene panel out to the right, Skip to the left (250ms, translate + fade), then the next panel fades in (150ms). Picking from the list or Undo only fades.
+- `prefers-reduced-motion: reduce`: every transition ends at once.
+
+## Focus and keyboard
+
+- `:focus-visible`: 2px ink outline, 2px offset, instant (no transition). On sky or orange it stays ink.
+- Shortcuts never fire while focus is in an input, textarea, select or contenteditable, or while a dialog is open.
+
+## Do
+
+- Let hairlines and flat blocks do the structure.
+- Keep orange for the single main action.
+- Say states in words ("Verified", "Not verified"), not only colour.
+
+## Don't
+
+- Cards with shadows, gradients (outside the scene panel), cards inside cards, glassmorphism.
+- Orange for anything but the main action. Gold or orange as text colour.
+- Emojis, icons as decoration, status dots without words.
+- Weights other than 400 and 500. A second font family.
+- Invented stats, testimonials or logos.
+- An "approve all" control, anywhere.
+
+## Landing page (`/`)
+
+The one marketing page. Its idea: **a funding news clipping turns into a cold email.** Every animation serves that story. Same tokens, grid lines, dots and Host Grotesk as the app; its own layout (no app nav, no sends counter, no DRY RUN tag).
+
+### Clippings (the only new material)
+
+- **Face:** Newsreader (self-hosted variable woff2, `--font-news`), used **only inside newspaper clippings**. Headline 600, body 400, dateline italic. Never in UI, headings or buttons.
+- **Paper:** `--color-newsprint` (sand mixed into paper), fine noise grain, torn edges by `clip-path`, rotation within ±6deg, a soft drop shadow (the one shadow in the system, because clippings are physical paper on a desk).
+- **Art:** halftone geometric shapes only (ink dots on a 5-6px grid, faded by a mask). No photographs, no drawn scenes.
+- **Highlighter:** an orange SVG stroke behind ink text (ink on orange passes 4.7:1). The only orange that is not a button.
+- **Stamp:** "READY FOR YOUR OK", green double rule on paper, rotated. Uppercase is allowed here because it is a physical rubber stamp, not a label.
+
+### Hero
+
+- Solid `--color-sky` background, no gradient, no image. Grid lines are ink at 22% on sky (visible but quiet); black dots sit on line crossings, at most four.
+- Left: H1 (80px at 1280+, 64 at 1024, 44 on mobile), one sentence, primary and outline buttons. Right: the desk scene (two back clippings, the Lumen Ledger front clipping, the email window overlapping them).
+- The scene is drawn in a 560 x 480 design box and scales with its container (`--u` = 1/560 of the container width), so it never crops at 375, 1024 or 1440.
+- Sequence (about 5s, once): headline lines rise, clippings drop one by one, the highlighter draws across "raises $3.2M", those words fly on a curve into the email, the rest of the email types around them, the stamp hits. Afterwards the clippings follow the pointer a few pixels. A small Replay button restarts it. The H1 and buttons are usable from the first frame.
+- Reduced motion or no JavaScript: the finished scene, with the stamp on.
+
+### Motion rules (landing)
+
+- GSAP (with SplitText, MotionPath, later ScrollTrigger) on the landing page only. Animate only transform, opacity, clip-path and SVG strokes.
+- Never change scroll speed. Pin only "How one headline becomes an email", for at most 2.5 screens.
+- No fade-up on every element. Each section gets at most one moving idea.
+- **No** stats, logos, users or testimonials. Sample data only; the footer says so.
+
+## Exports
+
+`src/routes/tokens.css`, mapped into Tailwind v4 via `@theme` in `src/routes/layout.css`. shadcn-svelte components are restyled through the same tokens.
