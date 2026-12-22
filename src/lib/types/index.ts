@@ -31,6 +31,10 @@ export type Decision = 'kept' | 'skipped';
 export interface Fact {
 	text: string;
 	sourceUrl: string;
+	/** Where the fact was read, in words ("Careers page"). */
+	sourceName: string;
+	/** The exact words of the AI opening that rest on this fact (highlighted in the editor); null if unused. */
+	quote: string | null;
 }
 
 export interface Contact {
@@ -38,6 +42,8 @@ export interface Contact {
 	role: string;
 	email: string;
 	verified: boolean;
+	/** How the address was found ("Listed on the team page", "Hunter"). */
+	emailSource: string;
 }
 
 export interface Draft {
@@ -47,6 +53,8 @@ export interface Draft {
 	subject: string;
 	opening: string;
 	facts: Fact[];
+	/** shortcut: Phase 1 has no AI calls, so "Rewrite opening" cycles these sample openings. Phase 2 asks Gemini. */
+	rewrites: string[];
 }
 
 export interface SentEntry {

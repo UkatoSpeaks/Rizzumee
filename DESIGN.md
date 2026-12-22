@@ -103,7 +103,7 @@ Empty states keep the old square, half-disc and dot at 64-96px until the new mar
 - **Score row:** ruled top and bottom, two columns. Left: score figure, "/ 100", a two-word verdict. Right: reasons as plain text, each led by a 14px tick (green, fits) or cross (muted, misses) with "Fits:" / "Misses:" for screen readers. No pills, no panel fill.
 - **Meta line:** one 14px muted line under the score row: location, domain, source link, funded date. Dates never wrap.
 - **Up next row:** 16px scene swatch (that startup's sky gradient with its near-hill colour along the bottom), name in ink, clamped to 2 lines, score on the right. Sorted by score, highest first.
-- **Dialog:** paper, 1px ink border, 8px radius, ink backdrop at 40%. Used only for "Approve and send".
+- **Dialog:** paper, 1px ink border, 8px radius, ink backdrop at 40%, no blur. Used only for "Approve and send".
 
 ## States
 
@@ -135,6 +135,17 @@ Every data region has four states: loading (hairline skeleton in the shape of th
 - Weights other than 400 and 500. A second font family.
 - Invented stats, testimonials or logos.
 - An "approve all" control, anywhere.
+
+## Review (`/review`)
+
+A daily screen: calm and fast. It borrows two materials from the landing page (newsprint clippings for facts, the orange highlighter) and the rubber stamp. No scroll animation.
+
+- **Layout:** 1024px and up: drafts waiting (3 columns), the email (6), person and facts (3). From 768px: drafts as a row of buttons on top, then the email, then person and facts. Under 768px: "Draft 1 of 3" with Previous and Next, and the actions fixed at the bottom.
+- **Email:** To and Subject are plain fields. The opening sits in a sky inner panel (AI-written). Words that rest on a saved fact carry a soft orange highlight (orange mixed 45% into paper; ink text stays above 4.5:1). The body comes from the template, with the note "Edits here change only this email". The resume is a sand row with an Attach checkbox.
+- **Facts:** small newsprint clippings in Newsreader, torn edges, rotation within ±0.6deg, no shadow. Under each, the source as a link and "Highlighted in the opening" or "Not used in the opening". Focusing or hovering a fact turns its words full orange in the opening and dims the others; clicking selects them.
+- **Actions:** sticky at the bottom of the email column from 768px, so Approve is always in reach. Reject (quiet), Rewrite opening (outline), Approve and send (primary). One message line above them: rewrite confirmation, "Restore previous", "Rejected … Undo", or "Logged, not sent."
+- **Approve:** disabled with the reason in words (daily limit, bad address, empty subject or opening). An unverified address, or one typed by hand, needs the tick "I know this address is not verified". The dialog shows recipient, subject and file. On confirm: the green APPROVED stamp lands over the opening (200ms scale and fade; none under reduced motion), then the next draft opens after 900ms.
+- **Rewrite:** if the opening was edited by hand, it asks first; any rewrite can be restored once.
 
 ## Landing page (`/`)
 

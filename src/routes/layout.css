@@ -59,6 +59,19 @@
 }
 
 @layer components {
+	/* Rubber stamp (landing story, Review approval). Uppercase by waiver 67 above. */
+	.stamp-mark {
+		padding: 0.35em 0.7em;
+		border: 3px double var(--color-green);
+		border-radius: 4px;
+		background: var(--color-paper);
+		color: var(--color-green);
+		font-size: var(--text-label);
+		font-weight: 500;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
 	/* Small uppercase field label (owner's request, see waiver above). */
 	.label {
 		font-size: var(--text-label);

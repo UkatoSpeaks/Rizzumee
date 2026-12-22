@@ -175,20 +175,29 @@ export const drafts: Draft[] = [
 			name: 'Rhea Castellan',
 			role: 'Co-founder and CTO',
 			email: 'rhea.castellan@example.com',
-			verified: true
+			verified: true,
+			emailSource: 'Listed on the team page'
 		},
 		subject: 'Internship at Brightfold',
 		opening:
 			'I read that Brightfold now books interviews across three time zones without a single back and forth email. I like problems where the hard part is hidden from the user, and I would love to help build the next one.',
 		facts: [
 			{
-				text: 'Books interviews across time zones with no back and forth email.',
-				sourceUrl: 'https://brightfold.example.com/product'
+				text: 'Books interviews across three time zones without a single back and forth email.',
+				sourceUrl: 'https://brightfold.example.com/product',
+				sourceName: 'Brightfold product page',
+				quote: 'books interviews across three time zones without a single back and forth email'
 			},
 			{
 				text: 'Raised a seed round to grow the engineering team.',
-				sourceUrl: 'https://news.example.com/brightfold-seed'
+				sourceUrl: 'https://news.example.com/brightfold-seed',
+				sourceName: 'Hiring Stack (sample)',
+				quote: 'raised a seed round to grow the engineering team'
 			}
+		],
+		rewrites: [
+			'Congrats, I saw Brightfold raised a seed round to grow the engineering team. Your product books interviews across three time zones without a single back and forth email, and that is the kind of quiet, hard problem I want to work on.',
+			'Brightfold books interviews across three time zones without a single back and forth email, which sounds simple and clearly is not. I would like to help on that as an intern.'
 		]
 	},
 	{
@@ -198,7 +207,8 @@ export const drafts: Draft[] = [
 			name: 'Tomas Ferreira',
 			role: 'Engineering lead',
 			email: 'tomas.ferreira@example.com',
-			verified: false
+			verified: false,
+			emailSource: 'Guessed from the name pattern, not checked'
 		},
 		subject: 'Full-stack intern for Otterbase?',
 		opening:
@@ -206,12 +216,19 @@ export const drafts: Draft[] = [
 		facts: [
 			{
 				text: 'Rebuilding the sample timeline view this quarter.',
-				sourceUrl: 'https://otterbase.example.com/careers'
+				sourceUrl: 'https://otterbase.example.com/careers',
+				sourceName: 'Otterbase careers page',
+				quote: 'rebuilding the sample timeline view this quarter'
 			},
 			{
 				text: 'Raised a Series A to expand to more labs.',
-				sourceUrl: 'https://news.example.com/otterbase-series-a'
+				sourceUrl: 'https://news.example.com/otterbase-series-a',
+				sourceName: 'Lab Bench Wire (sample)',
+				quote: null
 			}
+		],
+		rewrites: [
+			'I saw that Otterbase is rebuilding the sample timeline view this quarter. Timeline views full of data are what I like building most, and I would be glad to help as an intern.'
 		]
 	},
 	{
@@ -221,7 +238,8 @@ export const drafts: Draft[] = [
 			name: 'Ishaan Mehra',
 			role: 'Founder',
 			email: 'ishaan.mehra@example.com',
-			verified: true
+			verified: true,
+			emailSource: 'Hunter (sample)'
 		},
 		subject: 'An intern who has built with LLMs',
 		opening:
@@ -229,8 +247,13 @@ export const drafts: Draft[] = [
 		facts: [
 			{
 				text: 'Drafts support replies using only the customer’s own docs.',
-				sourceUrl: 'https://saltwire.example.com'
+				sourceUrl: 'https://saltwire.example.com',
+				sourceName: 'Saltwire home page',
+				quote: 'drafts support replies from a team’s own docs'
 			}
+		],
+		rewrites: [
+			'I like that Saltwire drafts support replies from a team’s own docs instead of guessing. Keeping AI answers grounded is the problem I worked on in ApplyAI.'
 		]
 	}
 ];
