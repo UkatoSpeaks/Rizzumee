@@ -313,8 +313,6 @@
 		.approve-control {
 			grid-column: 2;
 			grid-row: 1;
-			margin-left: -2.5rem;
-			z-index: 2;
 		}
 	}
 </style>

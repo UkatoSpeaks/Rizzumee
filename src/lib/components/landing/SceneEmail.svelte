@@ -21,7 +21,7 @@
 	<div
 		class="scene-inner relative mx-auto flex w-full max-w-app flex-col border-x px-4 pt-20 pb-20 lg:h-full lg:px-8 lg:pt-28 lg:pb-12"
 	>
-		<svg class="trail" data-trail="0.75,0 0.95,0.32 0.93,0.82 0.5,1" aria-hidden="true">
+		<svg class="trail" data-trail="0.75,0 0.95,0.3 0.9,0.7 0.56,0.9 0.5,1" aria-hidden="true">
 			<path pathLength="1" />
 		</svg>
 

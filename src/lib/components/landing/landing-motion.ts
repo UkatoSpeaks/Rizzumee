@@ -19,6 +19,8 @@ const qa = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => [
 ];
 
 const trailPoints = new WeakMap<SVGSVGElement, Pt[]>();
+/** How far each scene tucks under the one above (`.scene` margin-top in landing.css). */
+const TUCK = 20;
 
 /** Each section's stretch of the line, in pixels of its container. "land" is the plane's spot. */
 function drawTrails(root: HTMLElement) {
@@ -37,6 +39,10 @@ function drawTrails(root: HTMLElement) {
 			const [x, y] = token.split(',').map(Number);
 			return [(gutter ? 0.975 : x) * w, y * h];
 		});
+		// Run each end straight through the 20px torn tuck so neighbouring pieces meet without a break.
+		const [first, last] = [pts[0], pts.at(-1)!];
+		if (first[1] === 0) pts.unshift([first[0], -TUCK]);
+		if (last[1] === h) pts.push([last[0], h + TUCK]);
 		trailPoints.set(svg, pts);
 		svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
 		q<SVGPathElement>(svg, 'path').setAttribute('d', smoothPath(pts));
@@ -170,13 +176,13 @@ function email(section: HTMLElement, desktop: boolean) {
 			at + 0.3
 		);
 	});
-	tl.to(keep, { opacity: 0, duration: 0.3 }, 2.3);
-	tl.to(
-		facts,
-		{ x: 0, y: 0, rotation: 0, opacity: 1, duration: 0.6, stagger: 0.25, ease: 'back.out(1.2)' },
-		2.5
-	);
-	tl.to(glue, { opacity: 1, duration: 0.35, stagger: 0.08 }, 2.75);
+	// Each fact lands as soon as the clichés above it clear, so a readable line is always on screen.
+	const land = { x: 0, y: 0, rotation: 0, opacity: 1, duration: 0.6, ease: 'back.out(1.2)' };
+	tl.to(glue[0], { opacity: 1, duration: 0.35 }, 0.9);
+	tl.to(facts[0], land, 1.0);
+	tl.to(keep, { opacity: 0, duration: 0.3 }, 1.6);
+	tl.to(glue.slice(1), { opacity: 1, duration: 0.35, stagger: 0.1 }, 1.8);
+	tl.to(facts[1], land, 1.9);
 	return finish(tl, desktop, q<SVGPathElement>(section, '.trail path'));
 }
 

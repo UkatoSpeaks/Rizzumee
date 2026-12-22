@@ -20,6 +20,8 @@ export function tornClip(seed: number, depth = 2.6): string {
 export function tornTop(seed: number, depth = 20): string {
 	const rand = seeded(seed);
 	const top: string[] = [];
-	for (let x = 0; x <= 100; x += 1.6) top.push(`${x.toFixed(1)}% ${(rand() * depth).toFixed(1)}px`);
-	return `polygon(${[...top, '100% 100%', '0% 100%'].join(', ')})`;
+	// Runs past both sides so the tear never leaves a slanted sliver at the screen edge.
+	for (let x = -2; x <= 102; x += 1.6)
+		top.push(`${x.toFixed(1)}% ${(rand() * depth).toFixed(1)}px`);
+	return `polygon(${[...top, '102% 100%', '-2% 100%'].join(', ')})`;
 }
