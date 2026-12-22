@@ -5,9 +5,8 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, one family and flat blocks risk monotony; the Today scene panel (72px name, full-colour sky) is the one loud surface and carries the rhythm */
 /* Hallmark · waive 80 · the Today scene panel is a drawn sky, hills and landmark by the owner's brief · it is decoration per startup, not a stand-in for a photograph; the startups have no pictures to show */
 /* Hallmark · waive 39b · startup list rows are full-width ruled buttons 85 to 110px tall, not controls · each startup row carries name, round, amount and score, so it stands taller than a 40px control */
-/* Hallmark · landing (/) · waive 19 · "cutting-edge" appears only struck through, as the template's banned phrase in Before/After · it is the example of what Rizzume removes */
-/* Hallmark · landing (/) · waive 58, 59, 71 · the Product section is the real Today panel (owner's brief) and sections meet on ruled hairlines by DESIGN.md, not on gaps · hero paragraph is the owner's own 20-word line */
-/* Hallmark · landing hero · waive 67 on .stamp · "READY FOR YOUR OK" is the owner's rubber-stamp text, a physical object in the desk scene, not a label (DESIGN.md, Clippings) */
+/* Hallmark · waive 19 · "cutting-edge" sits only in the aria-hidden generic email of scene 3, struck and dropped · it is the cliché Rizzume removes, shown so it can be crossed out */
+/* Hallmark · waive 67 · .stamp-mark holds READY FOR YOUR OK, VERIFIED and APPROVED · rubber stamps on paper in the story (DESIGN.md, Clippings), not labels */
 /* Owner decision, recorded: uppercase 13px field labels tracked 0.04em (and the DRY RUN tag). Hallmark gate 67 is Floor and stays open by the owner's explicit choice in the brief. */
 @import 'tailwindcss';
 @import './tokens.css';

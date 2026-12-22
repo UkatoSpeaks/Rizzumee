@@ -38,7 +38,11 @@ function build(root: HTMLElement): gsap.Context {
 		const flyW = flyer.getBoundingClientRect().width || from.w;
 		const endScale = to.w / flyW;
 
-		const lines = SplitText.create(h1, { type: 'lines', mask: 'lines' }).lines;
+		const lines = SplitText.create(h1, {
+			type: 'lines',
+			mask: 'lines',
+			linesClass: 'hero-line'
+		}).lines;
 		const typed = qa<HTMLElement>(root, '[data-type]').flatMap(
 			(el) => SplitText.create(el, { type: 'words,chars' }).chars as HTMLElement[]
 		);

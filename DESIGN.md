@@ -146,7 +146,7 @@ The one marketing page. Its idea: **a funding news clipping turns into a cold em
 - **Paper:** `--color-newsprint` (sand mixed into paper), fine noise grain, torn edges by `clip-path`, rotation within ±6deg, a soft drop shadow (the one shadow in the system, because clippings are physical paper on a desk).
 - **Art:** halftone geometric shapes only (ink dots on a 5-6px grid, faded by a mask). No photographs, no drawn scenes.
 - **Highlighter:** an orange SVG stroke behind ink text (ink on orange passes 4.7:1). The only orange that is not a button.
-- **Stamp:** "READY FOR YOUR OK", green double rule on paper, rotated. Uppercase is allowed here because it is a physical rubber stamp, not a label.
+- **Stamp:** "READY FOR YOUR OK" (hero), "VERIFIED" and "APPROVED" (scenes), green double rule on paper, rotated. Uppercase is allowed here because it is a physical rubber stamp, not a label.
 
 ### Hero
 
@@ -156,11 +156,32 @@ The one marketing page. Its idea: **a funding news clipping turns into a cold em
 - Sequence (about 5s, once): headline lines rise, clippings drop one by one, the highlighter draws across "raises $3.2M", those words fly on a curve into the email, the rest of the email types around them, the stamp hits. Afterwards the clippings follow the pointer a few pixels. A small Replay button restarts it. The H1 and buttons are usable from the first frame.
 - Reduced motion or no JavaScript: the finished scene, with the stamp on.
 
+### The story below the hero
+
+One flow, top to bottom: news > pick > founder > email > your OK > sent. Lumen Ledger (fictional) is the main character in every scene.
+
+- **Orange trail:** one highlighter line (orange, 10px, round caps) starts under the hero and runs through every scene, drawn on scroll. Each section draws its own piece from fractional points (`data-trail`); every piece starts where the last one ends. It sits behind text and is routed through empty lanes. Below 640px there is no free lane, so it rides the right gutter. In the ending it becomes the paper plane's flight path and stops beside "Your turn".
+- **Torn edges:** each section after the hero tucks 18px under the one above with a torn top edge (`tornTop`, seeded so server and browser agree).
+- **Floating nav:** a compact centred pill (mark, How it works, FAQ, Open Rizzume) appears once the hero scrolls away. How it works goes to scene 1 (`#how`), FAQ to scene 5 (`#faq`). The two links hide below 640px.
+- **Headings:** `.section-head`, 40px on phones and 56px at 1024+, sentence case, no full stop, on the hero's left edge and grid.
+
+| Scene                | Ground        | What moves                                                                                                                                        |
+| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 The pick (`#how`)  | paper, pinned | ~10 clippings; pencil crosses the 5 weak ones and they slide away; the rest settle into a ranked list with scores, Lumen on top at 86             |
+| 2 The founder        | gold          | the clipping shifts left, Maya's contact card slides out, green VERIFIED stamp; three face-down cards stay face down                              |
+| 3 The email          | paper, pinned | a huge generic email; the highlighter strikes each cliché and the words fall; the two facts slide in as torn clippings with source labels         |
+| 4 Your OK            | sky           | the finished email and a 9.5rem round Approve button: press and hold fills it orange, APPROVED stamp, the email folds into a plane and flies down |
+| 5 Questions (`#faq`) | paper         | a newspaper Q&A sheet, two columns at 1024+, `<details>` opening smoothly                                                                         |
+| 6 Ending             | ink           | the line lands the plane beside "Your turn", orange Open Rizzume, footer in the same block                                                        |
+
+- **Approve:** hold about 1.1s with mouse, touch, Space or Enter. A short tap does nothing; a click from assistive tech, or any press under reduced motion, approves at once. The result is announced in a live region. The sentence "Rizzume never sends anything you haven't read and approved." carries the meaning without pressing.
+
 ### Motion rules (landing)
 
-- GSAP (with SplitText, MotionPath, later ScrollTrigger) on the landing page only. Animate only transform, opacity, clip-path and SVG strokes.
-- Never change scroll speed. Pin only "How one headline becomes an email", for at most 2.5 screens.
-- No fade-up on every element. Each section gets at most one moving idea.
+- GSAP (SplitText, MotionPath, ScrollTrigger) on the landing page only. Animate only transform, opacity, clip-path and SVG strokes. Stroke tweens use `autoRound: false`.
+- At 1024px and up: scenes 1 and 3 pin for 1.5 screens and scrub both ways; the other scenes scrub as they cross the screen. Below 1024px: nothing pins, each scene plays once as it enters.
+- Never change scroll speed. No fade-up on every element. Each scene has one moving idea.
+- Reduced motion or no JavaScript: every scene shows its finished state (no JavaScript also means no trail).
 - **No** stats, logos, users or testimonials. Sample data only; the footer says so.
 
 ## Exports

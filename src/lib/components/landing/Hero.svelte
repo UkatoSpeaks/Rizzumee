@@ -4,19 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Mark from '#lib/components/Mark.svelte';
 	import { playHero } from './hero-motion.js';
-
-	// Torn top and bottom edges, fixed per clipping so the server and browser draw the same paper.
-	function torn(seed: number): string {
-		let s = seed;
-		const rand = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-		const top: string[] = [];
-		const bottom: string[] = [];
-		for (let x = 0; x <= 100; x += 3.5) {
-			top.push(`${Math.min(x, 100).toFixed(1)}% ${(rand() * 2.6).toFixed(2)}%`);
-			bottom.unshift(`${Math.min(x, 100).toFixed(1)}% ${(97.4 + rand() * 2.6).toFixed(2)}%`);
-		}
-		return `polygon(${[...top, '100% 50%', ...bottom, '0% 50%'].join(', ')})`;
-	}
+	import { tornClip as torn } from './torn.js';
 
 	let section = $state<HTMLElement | null>(null);
 	let canReplay = $state(false);
@@ -131,11 +119,11 @@
 						>
 							raises $3.2M
 						</mark><span data-type>
-							” in the news this morning. Congrats. I build AI agents and backends, and I’d love to
-							help automate month-end close.
+							” in the news. Congrats. I build AI agents and backends, and I’d love to help automate
+							month-end close.
 						</span>
 					</p>
-					<p class="stamp" data-intro data-stamp>Ready for your OK</p>
+					<p class="stamp stamp-mark" data-intro data-stamp>Ready for your OK</p>
 				</div>
 
 				<span class="flyer" data-flyer aria-hidden="true">
@@ -190,107 +178,6 @@
 			0 calc(var(--u) * 6) calc(var(--u) * 8) color-mix(in srgb, var(--color-ink) 22%, transparent)
 		);
 	}
-	.clip {
-		position: relative;
-		rotate: var(--r);
-		padding: calc(var(--u) * 18) calc(var(--u) * 16) calc(var(--u) * 20);
-		background: var(--color-newsprint);
-		color: var(--color-ink);
-		font-family: var(--font-news);
-	}
-	.news-dateline {
-		font-style: italic;
-		font-size: calc(var(--u) * 11);
-		line-height: 1;
-	}
-	.news-head {
-		font-weight: 600;
-		font-size: calc(var(--u) * 17);
-		line-height: 1.08;
-		letter-spacing: -0.01em;
-		text-wrap: balance;
-	}
-	.news-head-lg {
-		margin-top: calc(var(--u) * 6);
-		font-size: calc(var(--u) * 27);
-		line-height: 1.04;
-	}
-	.news-body {
-		margin-top: calc(var(--u) * 8);
-		font-size: calc(var(--u) * 10.5);
-		line-height: 1.35;
-	}
-	.news-cols {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
-		gap: calc(var(--u) * 12);
-		align-items: end;
-	}
-
-	/* Halftone art: ink dots on a small grid, cut into a shape and faded by a mask. */
-	.halftone {
-		margin-top: calc(var(--u) * 10);
-		background-image: radial-gradient(
-			circle,
-			var(--color-ink) 0 calc(var(--u) * 1.2),
-			transparent calc(var(--u) * 1.7)
-		);
-		background-size: calc(var(--u) * 5) calc(var(--u) * 5);
-	}
-	.ht-bars {
-		height: calc(var(--u) * 58);
-		clip-path: polygon(
-			0 70%,
-			18% 70%,
-			18% 52%,
-			38% 52%,
-			38% 34%,
-			58% 34%,
-			58% 16%,
-			78% 16%,
-			78% 0,
-			100% 0,
-			100% 100%,
-			0 100%
-		);
-		mask-image: linear-gradient(to top, black 30%, transparent);
-	}
-	.ht-sun {
-		height: calc(var(--u) * 54);
-		clip-path: circle(42% at 50% 60%);
-		mask-image: linear-gradient(to bottom, black, transparent 95%);
-	}
-	.ht-steps {
-		height: calc(var(--u) * 44);
-		clip-path: polygon(0 100%, 30% 40%, 50% 70%, 75% 10%, 100% 100%);
-		mask-image: linear-gradient(to right, black, transparent);
-	}
-	/* Paper fibre: large soft noise over the newsprint. */
-	.mottle {
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		opacity: 0.16;
-		mix-blend-mode: multiply;
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.035 0.6' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
-	}
-
-	/* The highlighter sits behind the words; ink on orange is 4.7:1. */
-	.hl-words {
-		position: relative;
-		isolation: isolate;
-		white-space: nowrap;
-	}
-	.hl-mark {
-		position: absolute;
-		z-index: -1;
-		inset: 12% -1.5% 4% -3%;
-		rotate: -1.5deg;
-		border-radius: 0.3em 0.5em 0.4em 0.6em;
-		background: var(--color-orange);
-		transform-origin: left center;
-	}
-
 	.email {
 		position: relative;
 		z-index: 2;
@@ -323,16 +210,6 @@
 		right: 6%;
 		bottom: -14%;
 		rotate: -8deg;
-		padding: 0.35em 0.7em;
-		border: 3px double var(--color-green);
-		border-radius: 4px;
-		background: var(--color-paper);
-		color: var(--color-green);
-		font-size: var(--text-label);
-		font-weight: 500;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		white-space: nowrap;
 	}
 
 	.flyer {

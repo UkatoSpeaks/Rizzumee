@@ -32,6 +32,39 @@ test('hero plays to the stamp and can replay', async ({ page }) => {
 	await expect(page.getByText('Ready for your OK')).toBeVisible({ timeout: 10_000 });
 });
 
+test('Approve needs a hold: a tap does nothing, holding Space approves', async ({ page }) => {
+	await page.goto('/');
+	const button = page.getByRole('button', { name: 'Approve', exact: true });
+	const status = page.getByRole('status');
+	await button.scrollIntoViewIfNeeded();
+	await button.click();
+	await page.waitForTimeout(1500);
+	await expect(status).toHaveText('');
+
+	await button.focus();
+	await page.keyboard.down('Space');
+	await page.waitForTimeout(1500);
+	await page.keyboard.up('Space');
+	await expect(status).toHaveText('Approved. The email is on its way.');
+});
+
+test('with reduced motion one press approves', async ({ browser }) => {
+	const context = await browser.newContext({ reducedMotion: 'reduce' });
+	const page = await context.newPage();
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Approve', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Approved. The email is on its way.');
+	await context.close();
+});
+
+test('floating nav FAQ link lands on the questions', async ({ page }) => {
+	await page.goto('/');
+	await page.mouse.wheel(0, 1200);
+	await page.getByRole('navigation', { name: 'Page' }).getByRole('link', { name: 'FAQ' }).click();
+	await expect(page).toHaveURL(/#faq$/);
+	await expect(page.getByRole('heading', { name: 'Questions people ask' })).toBeInViewport();
+});
+
 test('Today still has the app nav', async ({ page }) => {
 	await page.goto('/today');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('new startups to check');
