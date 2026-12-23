@@ -7,6 +7,7 @@ import { createFetcher } from './fetch';
 import { isAllowed, parseRobots } from './robots';
 import {
 	emailsOnSite,
+	isFounderRole,
 	peopleFrom,
 	research,
 	type NewStartupRecord,
@@ -517,6 +518,22 @@ describe('people and site emails', () => {
 			['Asha Rao', true, null],
 			['Mira Das', false, 'https://www.linkedin.com/in/mira-das']
 		]);
+	});
+
+	it('tags only real founders, not Founder’s Office or Chief of Staff roles', () => {
+		const founder = ['Founder', 'Co-founder & CEO', 'Cofounder, CTO', 'Founder and Chief of Staff'];
+		const staff = [
+			"Founder's Office",
+			'Founder’s Office Associate',
+			'Founders Office',
+			'Office of the Founder',
+			'Chief of Staff',
+			'Chief of Staff to the Founder',
+			'CEO',
+			'Founding Engineer'
+		];
+		expect(founder.filter((r) => !isFounderRole(r))).toEqual([]);
+		expect(staff.filter(isFounderRole)).toEqual([]);
 	});
 
 	it('keeps only addresses on the startup’s own domain', () => {

@@ -84,7 +84,14 @@ export interface ResearchDeps {
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
-const FOUNDER = /founder|\bceo\b|\bcto\b|chief (executive|technology)/i;
+// "Founder's Office" and "Chief of Staff to the Founder" are staff roles that name the founder.
+const NOT_FOUNDER =
+	/founders?['\u2019]?s?\s+office|office of (the )?(co-?)?founders?|chief of staff|\bto (the )?(co-?)?founders?\b/gi;
+
+/** True only for founders and co-founders. A CEO or CTO title alone does not make one. */
+export function isFounderRole(role: string): boolean {
+	return /founder/i.test(role.replace(NOT_FOUNDER, ' '));
+}
 
 /** Everyone named on the pages, founders first, with LinkedIn links taken only from those pages. */
 export function peopleFrom(
@@ -98,7 +105,7 @@ export function peopleFrom(
 			name: p.name,
 			role: p.role,
 			linkedinUrl: personLinkedin(p.name, links),
-			isFounder: FOUNDER.test(p.role)
+			isFounder: isFounderRole(p.role)
 		}))
 		.sort((a, b) => Number(b.isFounder) - Number(a.isFounder));
 }

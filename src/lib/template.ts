@@ -18,8 +18,12 @@ export function firstName(fullName: string): string {
 
 /** Fills {first_name} and {company}; {opening} too when given. */
 export function fill(template: string, v: TemplateVars): string {
-	let out = template.replaceAll('{first_name}', v.firstName).replaceAll('{company}', v.company);
-	if (v.opening !== undefined) out = out.replaceAll('{opening}', v.opening);
+	// Function replacers: a "$&" or "$$" in a name or opening would otherwise be read as a pattern.
+	let out = template
+		.replaceAll('{first_name}', () => v.firstName)
+		.replaceAll('{company}', () => v.company);
+	const opening = v.opening;
+	if (opening !== undefined) out = out.replaceAll('{opening}', () => opening);
 	return out;
 }
 

@@ -7,6 +7,7 @@ import type { ScoreReasonRow } from '#lib/server/db/schema.js';
 import { calculateScore } from '#lib/server/pipeline/score.js';
 import { htmlToText } from '#lib/server/research/extract.js';
 import { normalizeForMatch } from '#lib/server/research/facts.js';
+import { isFounderRole } from '#lib/server/research/run.js';
 import { FEEDS, looksLikeFunding, parseFeed, type FeedItem } from './feeds';
 import { companyLinkedin, nameKey, personLinkedin, pickWebsite } from './match';
 
@@ -162,7 +163,7 @@ export function checkDeal(
 		score,
 		scoreReasons: reasons,
 		founders: d.founders
-			.filter((f) => supported(f.quote, c.text, f.name) && /founder/i.test(`${f.role} ${f.quote}`))
+			.filter((f) => supported(f.quote, c.text, f.name) && isFounderRole(f.role.trim() || f.quote))
 			.map((f) => ({
 				name: f.name,
 				role: f.role || 'Co-founder',

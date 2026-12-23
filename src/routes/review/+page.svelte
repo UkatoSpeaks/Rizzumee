@@ -24,7 +24,7 @@
 		TICK_REASON,
 		type Working
 	} from '#lib/review.js';
-	import { gmailComposeUrl, LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
+	import { GMAIL_URL_SAFE_MAX, gmailComposeUrl, LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
 	import type { Draft } from '#lib/types/index.js';
 	import type { PageProps } from './$types';
 
@@ -71,8 +71,15 @@
 	const block = $derived(selected && w ? sendBlock(w, selected, sendsLeft, dailyLimit) : null);
 	const isEmail = $derived(selected?.channel !== 'linkedin');
 	const message = $derived(w ? fullBody(w) : '');
-	const gmailUrl = $derived(
+	const fullGmailUrl = $derived(
 		w ? gmailComposeUrl({ to: w.to.trim(), subject: w.subject, body: message }) : ''
+	);
+	// A body too long for a reliable link is copied instead, and Gmail opens with To and Subject only.
+	const longEmail = $derived(isEmail && fullGmailUrl.length > GMAIL_URL_SAFE_MAX);
+	const gmailUrl = $derived(
+		longEmail && w
+			? gmailComposeUrl({ to: w.to.trim(), subject: w.subject, body: '' })
+			: fullGmailUrl
 	);
 	/** The draft whose Gmail window (or LinkedIn) was opened: now ask "Did you send it?". */
 	let askingId = $state<string | null>(null);
@@ -649,11 +656,21 @@
 										disabled
 										aria-describedby={block ? 'send-why' : undefined}
 									>
-										{isEmail ? 'Open in Gmail' : 'Open LinkedIn'}
+										{longEmail ? 'Copy email' : isEmail ? 'Open in Gmail' : 'Open LinkedIn'}
 									</Button>
 								{:else}
+									{#if longEmail}
+										<Button
+											variant="primary"
+											class="max-sm:w-full"
+											onclick={() => copy(message, 'Email')}
+											aria-describedby="long-email"
+										>
+											Copy email
+										</Button>
+									{/if}
 									<Button
-										variant="primary"
+										variant={longEmail ? 'outline' : 'primary'}
 										class="max-sm:w-full"
 										href={isEmail ? gmailUrl : selected.contact.linkedinUrl}
 										target="_blank"
@@ -666,6 +683,13 @@
 									</Button>
 								{/if}
 							</div>
+
+							{#if longEmail && !block && !stamped}
+								<p id="long-email" class="text-sm text-muted">
+									This email is too long for a Gmail link. Copy it, open Gmail, then paste it into
+									the body.
+								</p>
+							{/if}
 
 							<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
 								{#if isEmail}

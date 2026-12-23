@@ -5,6 +5,7 @@ import { contacts, emails, facts, startups, type FactKind } from '#lib/server/db
 import { getSettingsRow } from '#lib/server/db/queries.js';
 import { writeOpening } from '#lib/server/ai/index.js';
 import { openableFacts } from '#lib/server/research/facts.js';
+import { isFounderRole } from '#lib/server/research/run.js';
 import { normalizeDomain, parsePublicUrl } from '#lib/server/research/safe-url.js';
 import { addPeople } from '#lib/server/db/queries.js';
 import { fill, firstName } from '#lib/template.js';
@@ -259,7 +260,7 @@ export async function addPerson(
 	await addPeople(
 		db,
 		startupId,
-		[{ name: p.name, role: p.role, linkedinUrl: link || null, isFounder: /founder/i.test(p.role) }],
+		[{ name: p.name, role: p.role, linkedinUrl: link || null, isFounder: isFounderRole(p.role) }],
 		'manual'
 	);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calculateScore, type ScoreInput } from './score';
 import { canMove, followUpDue } from '#lib/server/mail/status.js';
-import { gmailComposeUrl } from '#lib/gmail.js';
+import { GMAIL_URL_SAFE_MAX, gmailComposeUrl } from '#lib/gmail.js';
 import { kolkataDayStart, sendsLeftFrom } from '#lib/server/mail/limit.js';
 import { resumeProblem, safeFileName } from '#lib/server/resume.js';
 import { variables } from '../../../env';
@@ -113,6 +113,16 @@ describe('Gmail compose link', () => {
 		expect(url).not.toMatch(/\+(?!jobs)/);
 		expect(url).toContain('%0A%0A');
 	});
+
+	it('keeps links, dashes and blank lines intact, and flags a link too long to trust', () => {
+		const body =
+			'Kavach – https://example.app/x?a=1&b=2#top\n- one\n\nApr–Aug 2026, ₹ and “quotes”\n';
+		const url = gmailComposeUrl({ to: 'a@b.ai', subject: 'AI Intern – Asha | RAG', body });
+		expect(new URL(url).searchParams.get('body')).toBe(body);
+		expect(url.length).toBeLessThan(GMAIL_URL_SAFE_MAX);
+		const long = gmailComposeUrl({ to: 'a@b.ai', subject: 's', body: body.repeat(40) });
+		expect(long.length).toBeGreaterThan(GMAIL_URL_SAFE_MAX);
+	});
 });
 
 describe('daily limit', () => {
@@ -137,6 +147,13 @@ describe('template', () => {
 		const body = 'Hi {first_name},\n\n{opening}\n\nAt {company}?\n';
 		const parts = splitBody(fill(body, { firstName: 'Asha', company: 'Acme' }));
 		expect(composeBody(parts, 'Two lines.')).toBe('Hi Asha,\n\nTwo lines.\n\nAt Acme?\n');
+	});
+
+	it('fills every {first_name}, {company} and {opening}, even with $ in the values', () => {
+		const tpl = 'Hi {first_name},\n\n{opening}\n\njoin {company}. At {company}, for {company}.';
+		const out = fill(tpl, { firstName: 'Anupam', company: 'A$&B $$', opening: 'Raised $1M.' });
+		expect(out).toBe('Hi Anupam,\n\nRaised $1M.\n\njoin A$&B $$. At A$&B $$, for A$&B $$.');
+		expect(out).not.toMatch(/\{[a-z_]+\}/);
 	});
 
 	it('puts the opening first when the template has no greeting', () => {
