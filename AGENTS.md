@@ -23,11 +23,11 @@ funding feeds -> filter -> extract -> merge -> research (8 a day) -> KEEP -> cho
 ```
 
 1. **Find:** read the official RSS feeds of Inc42, YourStory, Entrackr and TechCrunch (skip any that fail) on app open when the last check is over 6 hours old, and from "Find new startups". Filter headlines in code and save new ones to a queue (`feed_items`). A background worker sends one article at a time, newest first, with only its relevant paragraphs, to Gemini Flash-Lite to extract company, round, amount, founders and what it does. Each startup is saved as soon as it is found. On a Gemini 503 it waits 30, 60, then 120 seconds before Groq; Groq calls are spaced using its rate-limit headers. The queue continues after a reload and stops at a daily limit. Every value needs a supporting sentence that code finds in the article. Keep pre-seed, seed, pre-Series A and Series A from the last 60 days. Merge duplicates by name key or domain.
-2. **Website:** from the article's own links when exactly one domain matches the company name. Otherwise: another saved article about the same round, then at most 8 likely addresses (name + .com, .ai, .in, .io, .co, .tech) read with the safe fetcher. A site is accepted only if its page shows the company name and a founder's name or what the article says it does. Name only: "Is this them?" with Yes / No. Nothing: "Needs website" with "Search Google" and a box to paste it. Never parked or for-sale domains. Once a website is set, research starts.
+2. **Website:** from the article's own links when exactly one domain matches the company name. Otherwise: another saved article about the same round, then at most 8 likely addresses (name + .com, .ai, .in, .io, .co, .tech, .co.in) read with the safe fetcher. A site is accepted only if its page shows the company name and a founder's name or what the article says it does. Name only: "Is this them?" with Yes / No. Nothing: "Needs website" with "Search Google" and a box to paste it. Never parked or for-sale domains. Once a website is set, research starts.
 3. **Research:** at most 8 startups a day, best score first: site, careers page and funding article. Facts keep their source URL and supporting sentence. People: founders first, then the team.
 4. **Person:** the user chooses. LinkedIn links come only from the startup's site or the article; otherwise "Find on LinkedIn" opens a LinkedIn search. The user can add a person by hand.
 5. **Reveal email:** only when the user presses it, for one person. See section 6.
-6. **Draft:** the user's fixed template plus an AI-written opening of 2 sentences. With no email, a LinkedIn note under 300 characters.
+6. **Draft:** the user's fixed template plus an AI-written opening of 2 sentences. `{role}` and `{useful_point}` come from step 3 of the startup page ("Choose your role"); an empty `{useful_point}` removes its whole line. With no email, a LinkedIn note under 300 characters.
 7. **Check and send:** the user edits it, opens a filled Gmail compose window (or LinkedIn), sends it themselves, then answers "Did you send it?". Only "Yes, sent" moves it on.
 8. **Track:** the user moves cards between Sent, Replied, Interview, Closed and Bounced. After 5 days with no reply, "Any reply?" offers one follow-up draft.
 
@@ -89,18 +89,18 @@ tests/                browser tests
 
 ## 5. Data model
 
-| Table            | Holds                                                                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `startups`       | name, name key, domain (null until confirmed), LinkedIn, round, amount, funded date, source, score, reasons, site emails, website guess, rejected websites, status |
-| `facts`          | startup, fact text, supporting sentence, source URL, kind, fetched date                                                                                            |
-| `contacts`       | startup, name, role, LinkedIn, founder?, source, email, email source, verification, reveal status                                                                  |
-| `finder_lookups` | every finder answer (found, not found, error), cost, credits, Apify run id                                                                                         |
-| `emails`         | contact, type (first / follow-up), channel (email / LinkedIn), subject, opening, body, to, status, sent at                                                         |
-| `feed_items`     | the article queue: queued, funding, skipped or failed (3 tries), so no article goes to the AI twice                                                                |
-| `credit_usage`   | AI requests per provider, for the daily caps                                                                                                                       |
-| `do_not_contact` | email or domain, reason, date                                                                                                                                      |
-| `settings`       | templates, resume file name, daily limit, skills summary, finders switched off, last feed check                                                                    |
-| `ai_cache`       | hash of job and input, validated JSON result, model used                                                                                                           |
+| Table            | Holds                                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startups`       | name, name key, domain (null until confirmed), LinkedIn, round, amount, funded date, source, score, reasons, site emails, website guess, rejected websites, status, chosen person, role, useful point |
+| `facts`          | startup, fact text, supporting sentence, source URL, kind, fetched date                                                                                                                               |
+| `contacts`       | startup, name, role, LinkedIn, founder?, source, email, email source, verification, reveal status                                                                                                     |
+| `finder_lookups` | every finder answer (found, not found, error), cost, credits, Apify run id                                                                                                                            |
+| `emails`         | contact, type (first / follow-up), channel (email / LinkedIn), subject, opening, body, to, status, sent at                                                                                            |
+| `feed_items`     | the article queue: queued, funding, skipped or failed (3 tries), so no article goes to the AI twice                                                                                                   |
+| `credit_usage`   | AI requests per provider, for the daily caps                                                                                                                                                          |
+| `do_not_contact` | email or domain, reason, date                                                                                                                                                                         |
+| `settings`       | templates, resume file name, daily limit, skills summary, finders switched off, last feed check                                                                                                       |
+| `ai_cache`       | hash of job and input, validated JSON result, model used                                                                                                                                              |
 
 Sample rows have `is_sample = true`. `pnpm db:seed` adds them and `pnpm db:seed --remove` takes them out.
 
@@ -164,6 +164,7 @@ Order, stopping at the first **verified** email:
 | Extract company, round, amount and founders from news | Gemini Flash-Lite | Groq   |
 | Extract facts, score fit                              | Gemini Flash-Lite | Groq   |
 | Write the email opening                               | Gemini Flash      | Groq   |
+| Suggest the useful point (one sentence)               | Gemini Flash-Lite | Groq   |
 
 - Model names come from environment variables, never hardcoded.
 - All calls go through `lib/server/ai`. Nothing else imports an AI SDK.
@@ -175,7 +176,8 @@ Order, stopping at the first **verified** email:
 
 ### Email writing rules
 
-- The AI writes only the opening. The template body is used exactly as the user saved it.
+- The AI writes only the opening and the optional `{useful_point}` line, which the user confirms or edits on the startup page. The rest of the template body is used exactly as the user saved it.
+- The useful point rests on one saved fact and names a skill that code finds in the skills summary. When nothing honest fits, it is left out and the page says so.
 - Every claim about the startup must come from a saved fact with a source URL.
 - With no useful fact, do not draft. Mark the startup "needs a fact".
 - 2-3 short sentences, plain words, like a student writing to a founder.

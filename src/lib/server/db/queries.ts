@@ -1,6 +1,6 @@
 // Reads and writes that pages need. Email status changes live in lib/server/mail and pipeline.
 import { and, asc, count, desc, eq, gte, inArray, isNull, or } from 'drizzle-orm';
-import { DEFAULT_BODY, DEFAULT_SUBJECT } from '#lib/template.js';
+import { DEFAULT_BODY, DEFAULT_ROLE, DEFAULT_SUBJECT } from '#lib/template.js';
 import type {
 	Card,
 	Draft,
@@ -95,6 +95,9 @@ function toStartup(r: typeof startups.$inferSelect): Startup {
 		lastError: r.lastError,
 		websiteGuess: r.websiteGuess,
 		websiteChecked: r.websiteCheckedAt !== null,
+		chosenContactId: r.chosenContactId,
+		pitchRole: r.pitchRole,
+		usefulPoint: r.usefulPoint,
 		isSample: r.isSample
 	};
 }
@@ -312,11 +315,19 @@ export async function draftsWaiting(): Promise<Draft[]> {
 			)
 		)
 		.orderBy(asc(facts.id));
+	const pages = new Map<number, StartupDetail | null>();
 	const out: Draft[] = [];
-	for (const { email, contact, startup } of rows)
+	for (const { email, contact, startup } of rows) {
+		if (!pages.has(startup.id)) pages.set(startup.id, await startupPage(startup.id));
+		const detail = pages.get(startup.id);
+		// Hidden until revealed or typed, as on the startup page.
+		const known = contact.revealStatus === 'found' ? contact.email : null;
 		out.push({
 			id: String(email.id),
 			startupId: String(startup.id),
+			contactId: contact.id,
+			startup: detail?.startup ?? toStartup(startup),
+			people: detail?.people ?? [],
 			company: startup.name,
 			isSample: startup.isSample,
 			type: email.type,
@@ -325,16 +336,18 @@ export async function draftsWaiting(): Promise<Draft[]> {
 			contact: {
 				name: contact.name,
 				role: contact.role,
-				email: email.toAddress ?? contact.email ?? '',
+				email: email.toAddress ?? known ?? '',
 				verified: contact.verification === 'verified',
 				verification: VERIFIED_LABEL[contact.verification],
 				linkedinUrl: contact.linkedinUrl ?? linkedinSearch(contact.name, startup.name),
-				emailSource: contact.email
+				emailSource: known
 					? (contact.emailSource ?? 'Typed by you')
 					: 'No address yet. Type it in To.'
 			},
 			subject: email.subject,
 			opening: email.opening,
+			role: startup.pitchRole ?? DEFAULT_ROLE,
+			usefulPoint: startup.usefulPoint?.text ?? '',
 			model: email.openingModel,
 			versions: email.openingVersions,
 			facts: factRows
@@ -347,6 +360,7 @@ export async function draftsWaiting(): Promise<Draft[]> {
 					quote: email.factQuotes[String(f.id)] ?? null
 				}))
 		});
+	}
 	return out;
 }
 

@@ -1,15 +1,15 @@
 <script lang="ts">
+	import '#lib/components/landing/landing.css';
 	import { onDestroy, tick } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import EmptyShapes from '#lib/components/EmptyShapes.svelte';
-	import PageHead from '#lib/components/PageHead.svelte';
 	import AddStartup from '#lib/components/today/AddStartup.svelte';
 	import StartupFocus from '#lib/components/today/StartupFocus.svelte';
 	import StartupList from '#lib/components/today/StartupList.svelte';
-	import { keyToAction, nextUndecided, stepThrough, tally } from '#lib/today.js';
+	import { keyToAction, nextUndecided, stepThrough } from '#lib/today.js';
+	import { useNavCount } from '#lib/nav-count.svelte.js';
 	import { formatDateTime } from '#lib/format.js';
 	import type { Decision, PastedFact, Startup } from '#lib/types/index.js';
 	import type { PageProps } from './$types';
@@ -42,16 +42,35 @@
 	const decisions = $derived(
 		Object.fromEntries(decided.map((s) => [s.id, decisionOf(s) as Decision]))
 	);
-	const counts = $derived(tally(decisions));
+	const kept = $derived(decided.filter((s) => decisions[s.id] === 'kept'));
+	const skipped = $derived(decided.filter((s) => decisions[s.id] === 'skipped'));
 	const hasStartups = $derived(all.length > 0);
 	const draftsWaiting = $derived(page.data.nav?.draftsWaiting ?? 0);
 
 	let pickedId = $state<string | null>(null);
 	// Falls back to the first undecided startup when nothing valid is picked.
 	const selected = $derived(undecided.find((s) => s.id === pickedId) ?? undecided[0] ?? null);
+	const others = $derived(undecided.filter((s) => s.id !== selected?.id));
 
-	// Which way the panel leaves: 1 for Keep (right), -1 for Skip (left), 0 to just fade.
-	let exitDir = $state<1 | -1 | 0>(0);
+	// The nav pill shows this page's own count, so the two always match.
+	const navCount = useNavCount();
+	$effect(() => {
+		if (!navCount) return;
+		// Loading and error show no list, so the nav keeps the server's count; empty shows 0.
+		navCount.toCheck =
+			data.preview === 'loading' || data.preview === 'error' ? null : undecided.length;
+		return () => {
+			navCount.toCheck = null;
+		};
+	});
+
+	// After the next step: drafts waiting, else the first kept startup without a draft.
+	const nextKept = $derived(kept.find((s) => s.status === 'kept') ?? null);
+
+	// -1 when Skip sends the clipping away to the left, 0 to just fade (picking, Undo).
+	let exitDir = $state<-1 | 0>(0);
+	// Set while the KEPT stamp lands and the startup page opens.
+	let keepingId = $state<string | null>(null);
 
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -59,15 +78,20 @@
 		// The leaving panel must not keep the heading id or take focus while it slides out.
 		node.querySelector('#focus-name')?.removeAttribute('id');
 		node.setAttribute('inert', '');
+		if (dir !== 0) node.classList.add('skipping');
 		return {
 			duration: dir === 0 || reducedMotion() ? 0 : 250,
-			easing: (t: number) => t * t,
-			css: (t: number, u: number) => `transform: translateX(${u * dir * 60}%); opacity: ${t}`
+			// The pencil line draws first (about 120ms), then the clipping slides away.
+			css: (_t: number, u: number) => {
+				const k = Math.max(0, (u - 0.45) / 0.55);
+				return `transform: translateX(${k * k * dir * 60}%) rotate(${k * dir * 4}deg); opacity: ${1 - k}`;
+			}
 		};
 	}
 	// Svelte can revive a panel that is still leaving (Undo mid-slide), so entering undoes exit's changes.
 	function enter(node: Element) {
 		node.removeAttribute('inert');
+		node.classList.remove('skipping');
 		node.querySelector('h2')?.setAttribute('id', 'focus-name');
 		const still = exitDir === 0 || reducedMotion();
 		return {
@@ -157,11 +181,11 @@
 		}
 	}
 
-	function decide(decision: Decision) {
-		if (!selected) return;
+	function skip() {
+		if (!selected || keepingId) return;
 		const id = selected.id;
-		exitDir = decision === 'kept' ? 1 : -1;
-		local[id] = decision;
+		exitDir = -1;
+		local[id] = 'skipped';
 		history.push(id);
 		const next = nextUndecided(
 			all.map((s) => s.id),
@@ -172,15 +196,34 @@
 			id
 		);
 		pickedId = next;
-		const done =
-			decision === 'kept'
-				? `Kept ${nameOf(id)}. Choose a person on its page.`
-				: `Skipped ${nameOf(id)}.`;
-		announcement = next ? `${done} Now showing ${nameOf(next)}.` : `${done} All startups checked.`;
-		save(id, decision === 'kept' ? 'keep' : 'skip', () => {
+		announcement = next
+			? `Skipped ${nameOf(id)}. Now showing ${nameOf(next)}.`
+			: `Skipped ${nameOf(id)}. All startups checked.`;
+		save(id, 'skip', () => {
 			local[id] = null;
 			history = history.filter((x) => x !== id);
 		});
+	}
+
+	/** Keep lands the KEPT stamp, saves, then opens the startup page: the next step. */
+	async function keep() {
+		if (!selected || keepingId) return;
+		const id = selected.id;
+		keepingId = id;
+		problem = '';
+		announcement = `Kept ${nameOf(id)}. Opening its page.`;
+		const [err] = await Promise.all([
+			post(id, { action: 'keep' }).catch(() => 'Could not save. Check that the app is running.'),
+			new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 250))
+		]);
+		if (err) {
+			keepingId = null;
+			problem = err;
+			announcement = err;
+			return;
+		}
+		await goto(resolve('/startups/[id]', { id }));
+		keepingId = null;
 	}
 
 	async function undo() {
@@ -223,7 +266,7 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (data.preview || addOpen) return;
+		if (data.preview || addOpen || keepingId) return;
 		// bits-ui dialogs mark themselves open.
 		const dialogOpen = document.querySelector('[role="dialog"][data-state="open"]') !== null;
 		const action = keyToAction(e, dialogOpen);
@@ -232,8 +275,8 @@
 			if (!selected) return;
 			e.preventDefault();
 			move(action === 'next' ? 1 : -1);
-		} else if (action === 'keep') decide('kept');
-		else if (action === 'skip') decide('skipped');
+		} else if (action === 'keep') void keep();
+		else if (action === 'skip') skip();
 		else void undo();
 	}
 
@@ -246,159 +289,161 @@
 					: `Skipped ${nameOf(lastId)}.`
 				: '')
 	);
+	const leftToday = $derived(undecided.length);
 </script>
 
 <svelte:head><title>Pick startups | Rizzume</title></svelte:head>
 <svelte:window {onkeydown} />
 
-<div class="flex flex-1 flex-col pb-36 lg:pb-0">
-	<PageHead
-		title="Pick startups"
-		line={data.preview === 'loading' || data.preview === 'error' || undecided.length > 0
-			? 'Keep the ones you’d want to work at.'
-			: hasStartups
-				? 'All checked for today.'
-				: 'Nothing new today.'}
-	>
-		<div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+<div class="flex flex-1 flex-col pb-40 lg:pb-16">
+	<div class="mx-auto w-full max-w-app px-4 pt-6 lg:px-8 lg:pt-10">
+		<div class="flex flex-wrap items-center gap-x-4 gap-y-3">
 			{#if hasStartups && !data.preview}
-				<div class="flex gap-5 text-sm text-muted">
-					<p><span class="tnum font-medium text-ink">{undecided.length}</span> to check</p>
-					<p><span class="tnum font-medium text-ink">{counts.kept}</span> kept</p>
-					<p><span class="tnum font-medium text-ink">{counts.skipped}</span> skipped</p>
-				</div>
+				<p class="count-tag">
+					<span class="tnum font-medium">{leftToday}</span> left today
+				</p>
 			{/if}
 			{#if data.preview !== 'loading' && data.preview !== 'error'}
-				<p class="text-sm text-muted" aria-live="polite">
+				<p
+					class="order-last basis-full text-sm text-muted lg:order-none lg:ml-auto lg:basis-auto lg:text-right"
+					aria-live="polite"
+				>
 					{#if finding || discovery?.checking}
-						Checking the feeds…
+						Checking today’s funding news…
 					{:else if discovery?.lastCheckedAt}
 						Last checked {formatDateTime(discovery.lastCheckedAt)}
 					{:else}
 						Feeds not checked yet
 					{/if}
-					{#if discovery && discovery.total > 0 && (discovery.working || discovery.checked < discovery.total)}<span
-							class="block"
-						>
-							<span class="tnum">{discovery.checked}</span> of
-							<span class="tnum">{discovery.total}</span> checked{discovery.working
+					{#if discovery && discovery.total > 0 && (discovery.working || discovery.checked < discovery.total)}<span>
+							. <span class="tnum">{discovery.checked}</span> of
+							<span class="tnum">{discovery.total}</span> articles read{discovery.working
 								? ''
 								: ', paused'}{#if discovery.waiting}. {discovery.waiting}{/if}
-						</span>{/if}
-					{#if discovery?.researching}<span class="block">Researching the best ones…</span>{/if}
+						</span>{/if}{#if discovery?.researching}<span>. Reading their websites…</span>{/if}
 				</p>
-				<Button variant="outline" size="sm" onclick={findNew} disabled={finding}>
-					{finding ? 'Checking…' : 'Find new startups'}
-				</Button>
-				<Button variant="outline" size="sm" onclick={() => (addOpen = true)}>Add a startup</Button>
+				<div class="flex flex-wrap items-center gap-2 max-lg:ml-auto">
+					<Button variant="outline" size="sm" onclick={findNew} disabled={finding}>
+						{finding ? 'Checking…' : 'Find new startups'}
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						aria-label="Add a startup"
+						onclick={() => (addOpen = true)}
+					>
+						Add
+					</Button>
+				</div>
 			{/if}
 		</div>
-	</PageHead>
 
-	{#if findNote || discovery?.error || discovery?.stopped}
-		<p class="mx-auto w-full max-w-app border-x border-b px-4 py-2 text-sm lg:px-8" role="status">
-			{findNote || discovery?.stopped || `The last feed check failed: ${discovery?.error ?? ''}`}
-		</p>
-	{/if}
+		<h1 class="section-head mt-4 lg:mt-6">Would you work here?</h1>
 
-	<!-- Work band -->
-	<div class="flex flex-1 flex-col">
-		<div class="relative mx-auto grid w-full max-w-app flex-1 border-x lg:grid-cols-12">
+		{#if findNote || discovery?.error || discovery?.stopped}
+			<p class="mt-3 max-w-[60ch] text-sm" role="status">
+				{findNote || discovery?.stopped || `The last check failed: ${discovery?.error ?? ''}`}
+			</p>
+		{/if}
+
+		<div class="mt-8 grid gap-14 lg:mt-10 lg:grid-cols-12 lg:gap-8">
 			{#if data.preview === 'loading'}
-				<div class="lg:col-span-8 lg:border-r" aria-busy="true">
+				<div class="lg:col-span-8" aria-busy="true">
 					<p class="sr-only" role="status">Loading startups</p>
-					<div
-						class="space-y-4 bg-sand px-4 pt-10 pb-40 lg:h-[clamp(300px,calc(100dvh-430px),520px)] lg:px-8"
-						aria-hidden="true"
-					>
-						<div class="h-14 w-3/4 rounded-panel bg-paper"></div>
-						<div class="h-5 w-1/2 rounded-panel bg-paper"></div>
-						<div class="h-8 w-1/3 rounded-panel bg-paper"></div>
+					<div class="max-w-[45rem] space-y-4 bg-newsprint p-8" aria-hidden="true">
+						<div class="h-4 w-40 rounded-panel bg-sand"></div>
+						<div class="h-10 w-3/4 rounded-panel bg-sand"></div>
+						<div class="h-10 w-1/2 rounded-panel bg-sand"></div>
+						<div class="h-16 w-2/3 rounded-panel bg-sand"></div>
 					</div>
-					<div class="flex gap-8 border-b px-4 py-5 lg:px-8" aria-hidden="true">
-						<div class="h-14 w-24 rounded-panel bg-sand"></div>
-						<div class="h-20 flex-1 rounded-panel bg-sand"></div>
-					</div>
-				</div>
-				<div class="border-t lg:col-span-4 lg:border-t-0" aria-hidden="true">
-					{#each [0, 1, 2, 3] as i (i)}
-						<div class="border-b px-4 py-5 lg:px-6">
-							<div class="h-5 w-2/3 rounded-panel bg-sand"></div>
-						</div>
-					{/each}
 				</div>
 			{:else if data.preview === 'error'}
-				<div class="px-4 py-12 lg:col-span-8 lg:border-r lg:px-8" role="alert">
-					<h2 class="heading-panel min-w-0 break-words">Today’s startups did not load</h2>
+				<div class="lg:col-span-8" role="alert">
+					<h2 class="heading-panel">Today’s startups did not load</h2>
 					<p class="mt-3 max-w-[52ch] text-lg">
 						The database did not answer. Start it with docker compose up -d, then try again. Your
 						earlier Keep and Skip choices are safe.
 					</p>
-					<Button href={resolve('/today')} variant="outline" class="mt-6">Try again</Button>
+					<Button href={resolve('/today')} variant="primary" class="mt-6">Try again</Button>
 				</div>
 			{:else}
-				<section class="lg:col-span-8 lg:border-r" aria-label="Startup in focus">
+				<section class="min-w-0 lg:col-span-8" aria-label="Startup on your desk">
 					{#if selected}
-						<!-- One grid cell, so the leaving panel and the next one stack instead of pushing. -->
-						<div class="grid overflow-x-clip">
+						<!-- One grid cell, so the leaving clipping and the next one stack instead of pushing. -->
+						<div class="grid">
 							{#key selected.id}
-								<div class="[grid-area:1/1]" in:enter out:exit={{ dir: exitDir }}>
-									<StartupFocus startup={selected} />
+								<div class="min-w-0 [grid-area:1/1]" in:enter out:exit={{ dir: exitDir }}>
+									<StartupFocus startup={selected} kept={keepingId === selected.id} />
 								</div>
 							{/key}
 						</div>
 					{:else}
-						<div class="px-4 py-12 lg:px-8">
-							<EmptyShapes class="mb-8" />
+						<div class="max-w-[40rem]">
 							{#if hasStartups}
-								<h2 class="heading-panel min-w-0 break-words">
-									<span class="tnum">{counts.kept}</span> kept,
-									<span class="tnum">{counts.skipped}</span> skipped.
-								</h2>
-								<p class="mt-3 max-w-[52ch] text-lg">
-									Open a kept startup to choose a person and reveal their email.
-								</p>
-							{:else}
-								<h2 class="heading-panel min-w-0 break-words">No new startups yet.</h2>
-								<p class="mt-3 max-w-[52ch] text-lg">
-									Find new startups from the funding feeds, or paste a startup’s website.
-								</p>
-							{/if}
-							<div class="mt-6 flex flex-wrap gap-2">
+								<h2 class="heading-panel">All checked for today.</h2>
 								{#if draftsWaiting > 0}
-									<Button href={resolve('/review')} variant="primary">
+									<p class="mt-3 text-lg">Next, check the emails that are waiting for you.</p>
+									<Button href={resolve('/review')} variant="primary" class="mt-6">
 										Check emails <span class="tnum">({draftsWaiting})</span>
 									</Button>
+								{:else if nextKept}
+									<p class="mt-3 text-lg">Next, choose who to write to at {nextKept.name}.</p>
+									<Button
+										href={resolve('/startups/[id]', { id: nextKept.id })}
+										variant="primary"
+										class="mt-6"
+									>
+										Open {nextKept.name}
+									</Button>
+								{:else}
+									<p class="mt-3 text-lg">Look for more in today’s funding news.</p>
+									<Button variant="primary" class="mt-6" onclick={findNew} disabled={finding}>
+										{finding ? 'Checking…' : 'Find new startups'}
+									</Button>
 								{/if}
-								<Button
-									variant={draftsWaiting > 0 ? 'outline' : 'primary'}
-									onclick={findNew}
-									disabled={finding}
-								>
+							{:else}
+								<h2 class="heading-panel">No new startups yet.</h2>
+								<p class="mt-3 text-lg">Find some in today’s funding news.</p>
+								<Button variant="primary" class="mt-6" onclick={findNew} disabled={finding}>
 									{finding ? 'Checking…' : 'Find new startups'}
 								</Button>
-							</div>
+							{/if}
 						</div>
 					{/if}
 
 					{#if hasStartups && (selected || lastId)}
-						<!-- Fixed above the step bar on small screens (the page pads for it); in flow on desktop. -->
+						<!-- Fixed above the step bar on small screens (the page pads for it); on desktop it sticks to the bottom edge, so Skip and Keep stay on the first screen at 1024 x 768. -->
 						<div
-							class="fixed inset-x-0 bottom-[calc(var(--app-bar)+env(safe-area-inset-bottom))] z-30 border-t bg-paper lg:static"
+							class="fixed inset-x-0 bottom-[calc(var(--app-bar)+env(safe-area-inset-bottom))] z-30 border-t bg-paper lg:sticky lg:mt-4 lg:max-w-[45rem] lg:border-t-0 lg:py-3"
 						>
-							<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 lg:px-8 lg:py-4">
-								<p class="min-w-0 flex-1 basis-full text-sm sm:basis-0" aria-hidden="true">
+							<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 lg:px-0 lg:py-0">
+								<p class="min-w-0 basis-full text-sm lg:order-last" aria-hidden="true">
 									{lastMessage}
 								</p>
-								<div class="flex w-full items-center gap-2 sm:w-auto">
-									<Button variant="quiet" onclick={undo} disabled={!lastId} class="mr-auto sm:mr-2">
+								<div class="flex w-full items-center gap-2">
+									<Button
+										variant="quiet"
+										class="-ml-4"
+										onclick={undo}
+										disabled={!lastId || keepingId !== null}
+									>
 										Undo <span class="kbd max-lg:hidden">U</span>
 									</Button>
 									{#if selected}
-										<Button variant="outline" onclick={() => decide('skipped')}>
+										<Button
+											variant="outline"
+											class="ml-auto min-w-24"
+											onclick={skip}
+											disabled={keepingId !== null}
+										>
 											Skip <span class="kbd max-lg:hidden">S</span>
 										</Button>
-										<Button variant="primary" onclick={() => decide('kept')}>
+										<Button
+											variant="primary"
+											class="min-w-28"
+											onclick={keep}
+											disabled={keepingId !== null}
+										>
 											Keep <span class="kbd max-lg:hidden">K</span>
 										</Button>
 									{/if}
@@ -409,19 +454,20 @@
 				</section>
 
 				{#if hasStartups}
-					<aside class="border-t lg:col-span-4 lg:border-t-0" aria-label="Startups to check">
+					<aside class="min-w-0 lg:col-span-4" aria-label="Your other startups today">
 						<StartupList
-							{undecided}
-							{decided}
-							{decisions}
-							selectedId={selected?.id ?? null}
-							onselect={(id: string) => (pickedId = id)}
+							next={others}
+							{kept}
+							{skipped}
+							onselect={(id: string) => {
+								exitDir = 0;
+								pickedId = id;
+							}}
 							onaddfact={addFact}
 						/>
 					</aside>
 				{/if}
 			{/if}
-			<span class="grid-dot top-0 left-2/3 max-lg:hidden" aria-hidden="true"></span>
 		</div>
 	</div>
 
@@ -429,3 +475,16 @@
 </div>
 
 <AddStartup bind:open={addOpen} onadded={(id: string) => (pickedId = id)} />
+
+<style>
+	.count-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		height: 1.75rem;
+		padding-inline: 0.75rem;
+		border: 1px solid var(--color-line-strong);
+		border-radius: 999px;
+		font-size: var(--text-sm);
+	}
+</style>

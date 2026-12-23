@@ -3,8 +3,9 @@ import {
 	isTypingTarget,
 	keyToAction,
 	nextUndecided,
-	SCENES,
-	sceneFor,
+	headlineOf,
+	matchOf,
+	reasonsOf,
 	stepThrough,
 	tally
 } from './today.js';
@@ -104,14 +105,53 @@ describe('format', () => {
 	});
 });
 
-describe('sceneFor', () => {
-	it('gives the same startup the same scene every time', () => {
-		expect(sceneFor('lumen-ledger')).toBe(sceneFor('lumen-ledger'));
+describe('matchOf', () => {
+	const r = (fits: boolean | null) => ({ text: 'x', fits });
+
+	it('never lets unknowns raise the match', () => {
+		expect(matchOf([r(true), r(true), r(null), r(null), r(null)])).toBe('maybe');
+		expect(matchOf([r(null), r(null), r(null), r(null), r(null)])).toBe('maybe');
 	});
 
-	it('only returns known scenes and uses more than one', () => {
-		const seen = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(sceneFor));
-		for (const s of seen) expect(SCENES).toContain(s);
-		expect(seen.size).toBeGreaterThan(1);
+	it('needs three fits and no miss for a good match', () => {
+		expect(matchOf([r(true), r(true), r(true), r(null), r(null)])).toBe('good');
+		expect(matchOf([r(true), r(true), r(true), r(true), r(false)])).toBe('maybe');
+	});
+
+	it('says not your area on two misses, or more misses than fits', () => {
+		expect(matchOf([r(true), r(true), r(true), r(false), r(false)])).toBe('not');
+		expect(matchOf([r(false), r(null), r(null)])).toBe('not');
+	});
+});
+
+describe('headlineOf', () => {
+	it('reads like news and highlights amount and round', () => {
+		expect(headlineOf({ name: 'Jewelbox', round: 'Series A', amount: '$3.9M' })).toEqual({
+			lead: 'Jewelbox raises',
+			marked: '$3.9M Series A'
+		});
+		expect(headlineOf({ name: 'Zoomedo', round: 'Pre-seed', amount: '$350K' }).marked).toBe(
+			'$350K pre-seed round'
+		);
+	});
+
+	it('leaves a missing amount out', () => {
+		expect(headlineOf({ name: 'InCore', round: 'Series A', amount: null })).toEqual({
+			lead: 'InCore raises a',
+			marked: 'Series A'
+		});
+		expect(headlineOf({ name: 'Mystery', round: null, amount: null }).marked).toBe('new funding');
+	});
+});
+
+describe('reasonsOf', () => {
+	it('turns unknown rows into plain words', () => {
+		const out = reasonsOf([
+			{ text: 'Unknown: whether it is an AI or SaaS product', fits: null },
+			{ text: 'Unknown: team size', fits: null },
+			{ text: 'Series A round', fits: true }
+		]);
+		expect(out.unknown).toEqual(['whether it is an AI or SaaS product', 'team size']);
+		expect(out.fits).toEqual(['Series A round']);
 	});
 });

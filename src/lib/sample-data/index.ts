@@ -30,6 +30,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -56,6 +59,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -83,6 +89,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -109,6 +118,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -135,6 +147,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -160,6 +175,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -185,6 +203,9 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	},
 	{
@@ -210,19 +231,29 @@ export const startups: Startup[] = [
 		decidedAt: null,
 		researchedAt: daysAgo(1),
 		lastError: null,
+		chosenContactId: null,
+		pitchRole: null,
+		usefulPoint: null,
 		isSample: true
 	}
 ];
+
+const startupById = (id: string) => startups.find((s) => s.id === id)!;
 
 export const drafts: Draft[] = [
 	{
 		id: 'draft-brightfold',
 		startupId: 'brightfold',
+		contactId: 1,
+		startup: startupById('brightfold'),
+		people: [],
 		company: 'Brightfold',
 		isSample: true,
 		type: 'first',
 		channel: 'email',
 		othersContacted: [],
+		role: 'AI Engineer Intern',
+		usefulPoint: '',
 		contact: {
 			name: 'Rhea Castellan',
 			role: 'Co-founder and CTO',
@@ -255,11 +286,16 @@ export const drafts: Draft[] = [
 	{
 		id: 'draft-otterbase',
 		startupId: 'otterbase',
+		contactId: 2,
+		startup: startupById('otterbase'),
+		people: [],
 		company: 'Otterbase',
 		isSample: true,
 		type: 'first',
 		channel: 'email',
 		othersContacted: [],
+		role: 'AI Engineer Intern',
+		usefulPoint: '',
 		contact: {
 			name: 'Tomas Ferreira',
 			role: 'Engineering lead',
@@ -292,11 +328,16 @@ export const drafts: Draft[] = [
 	{
 		id: 'draft-saltwire',
 		startupId: 'saltwire',
+		contactId: 3,
+		startup: startupById('saltwire'),
+		people: [],
 		company: 'Saltwire',
 		isSample: true,
 		type: 'first',
 		channel: 'email',
 		othersContacted: [],
+		role: 'AI Engineer Intern',
+		usefulPoint: '',
 		contact: {
 			name: 'Ishaan Mehra',
 			role: 'Founder',
@@ -319,4 +360,9 @@ export const drafts: Draft[] = [
 			}
 		]
 	}
+];
+
+/** Extra people at sample startups, with no email looked up yet. */
+export const samplePeople = [
+	{ startupId: 'brightfold', name: 'Arjun Nair', role: 'Co-founder and CEO' }
 ];

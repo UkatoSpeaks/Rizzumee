@@ -6,10 +6,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import EmailTag from '#lib/components/EmailTag.svelte';
 	import EmptyShapes from '#lib/components/EmptyShapes.svelte';
-	import PageHead from '#lib/components/PageHead.svelte';
 	import DraftList from '#lib/components/review/DraftList.svelte';
 	import DraftSource from '#lib/components/review/DraftSource.svelte';
 	import OpeningField from '#lib/components/review/OpeningField.svelte';
+	import ContactPanel from '#lib/components/review/ContactPanel.svelte';
 	import {
 		applyRewrite,
 		factsWithQuotes,
@@ -22,12 +22,14 @@
 		SECOND_REASON,
 		sendBlock,
 		startWorking,
+		switchWorking,
 		templateFor,
+		toAfterReveal,
 		TICK_REASON,
 		type Working
 	} from '#lib/review.js';
 	import { GMAIL_URL_SAFE_MAX, gmailComposeUrl, LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
-	import type { Draft } from '#lib/types/index.js';
+	import type { Draft, Person } from '#lib/types/index.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -85,7 +87,9 @@
 	);
 	/** The draft whose Gmail window (or LinkedIn) was opened: now ask "Did you send it?". */
 	let askingId = $state<string | null>(null);
-	const tickNeeded = $derived(selected && w ? needsTick(w, selected) : false);
+	const hasTo = $derived(!!w?.to.trim());
+	// With no address there is nothing to vouch for yet, so the box waits until To is filled.
+	const tickNeeded = $derived(selected && w && hasTo ? needsTick(w, selected) : false);
 	const verifiedNow = $derived(
 		selected && w ? selected.contact.verified && w.to.trim() === selected.contact.email : false
 	);
@@ -106,6 +110,7 @@
 		| { kind: 'rejected'; name: string }
 		| { kind: 'logged'; name: string }
 		| { kind: 'copied'; what: string }
+		| { kind: 'confirm-to'; email: string }
 		| { kind: 'problem'; text: string };
 	let notice = $state<Notice | null>(null);
 	let announcement = $state('');
@@ -308,6 +313,45 @@
 			void focusTitle();
 		}, 900);
 	}
+
+	/** A revealed address fills To; words the user typed there are only replaced after asking. */
+	function revealed(email: string) {
+		if (!selected || !w) return;
+		const what = toAfterReveal(w.to, email);
+		if (what === 'fill') {
+			working[selected.id].to = email;
+			announcement = `Found ${email}. It is in To.`;
+		} else if (what === 'ask') {
+			notice = { kind: 'confirm-to', email };
+			announcement = `Found ${email}. Replace the address you typed?`;
+		}
+	}
+
+	function useFound(email: string) {
+		if (selected) working[selected.id].to = email;
+		notice = null;
+		announcement = `${email} is in To.`;
+	}
+
+	function switched(person: Person) {
+		if (!selected || !w) return;
+		working[selected.id] = switchWorking(w, selected, tplFor(selected), person);
+		notice = null;
+		announcement = `Now writing to ${person.name}.`;
+	}
+
+	/** The draft became a LinkedIn note: start its working copy again from the LinkedIn template. */
+	function toLinkedin() {
+		const d = selected && data.drafts.find((x) => x.id === selected.id);
+		if (!d) return;
+		working[d.id] = startFor(d);
+		announcement = 'This is now a LinkedIn message.';
+	}
+
+	async function typeTo() {
+		await tick();
+		document.getElementById('f-to')?.focus();
+	}
 </script>
 
 <svelte:head><title>Check emails | Rizzume</title></svelte:head>
@@ -321,19 +365,19 @@
 {/snippet}
 
 <div class="flex flex-1 flex-col">
-	<PageHead
-		title="Check emails"
-		line="Read it, fix it, open it in Gmail and send it yourself. Rizzume never sends."
-	/>
+	<div class="mx-auto w-full max-w-app px-4 pt-6 pb-5 lg:px-8 lg:pt-8">
+		<h1 class="section-head">Does this sound like you?</h1>
+		<p class="mt-2 text-muted">
+			Read it, fix it, open it in Gmail and send it yourself. Rizzume never sends.
+		</p>
+	</div>
 
 	<div class="flex flex-1 flex-col">
 		<div
-			class="relative mx-auto grid w-full max-w-app flex-1 border-x lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_19rem] {sourcesOpen
-				? 'lg:grid-cols-[13.5rem_minmax(0,1fr)_18rem]'
-				: ''}"
+			class="relative mx-auto grid w-full max-w-app flex-1 border-t lg:grid-cols-[13.5rem_minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] xl:grid-cols-[14rem_minmax(0,1fr)_19rem]"
 		>
 			{#if data.preview === 'loading'}
-				<div class="border-b lg:border-r lg:border-b-0" aria-hidden="true">
+				<div class="border-b lg:border-b-0" aria-hidden="true">
 					{#each [0, 1, 2] as i (i)}
 						<div class="border-b px-4 py-4 lg:px-5">
 							<div class="h-5 w-2/3 rounded-panel bg-sand"></div>
@@ -347,7 +391,7 @@
 						<div class="h-96 rounded-panel border bg-sheet"></div>
 					</div>
 				</div>
-				<div class="space-y-4 border-l px-5 py-5 max-xl:hidden" aria-hidden="true">
+				<div class="space-y-4 px-5 py-5 max-xl:hidden" aria-hidden="true">
 					<div class="h-5 w-1/2 rounded-panel bg-sand"></div>
 					<div class="h-20 rounded-panel bg-sand"></div>
 				</div>
@@ -377,7 +421,7 @@
 					</div>
 				</div>
 			{:else}
-				<aside class="border-b lg:border-r lg:border-b-0" aria-label="Drafts waiting">
+				<aside class="border-b lg:row-span-2 lg:border-b-0" aria-label="Drafts waiting">
 					<DraftList drafts={waiting} selectedId={selected.id} onselect={pick} />
 					<!-- Phones: one draft at a time -->
 					<div class="flex items-center justify-between gap-3 px-4 py-2 md:hidden">
@@ -401,7 +445,23 @@
 					</div>
 				</aside>
 
-				<section class="relative flex flex-col bg-desk" aria-labelledby="draft-title">
+				<!-- Below 1024px the Contact section comes before the email; from 1024px it sits under the sources. -->
+				<div class="border-b lg:col-start-3 lg:row-start-2 lg:border-b-0">
+					<ContactPanel
+						draft={selected}
+						{hasTo}
+						onrevealed={revealed}
+						onswitched={switched}
+						onlinkedin={toLinkedin}
+						ontype={() => void typeTo()}
+						oncopy={(email: string) => copy(email, 'Email address')}
+					/>
+				</div>
+
+				<section
+					class="relative flex flex-col bg-desk lg:col-start-2 lg:row-span-2 lg:row-start-1"
+					aria-labelledby="draft-title"
+				>
 					<div class="flex-1 px-4 pt-5 pb-6 lg:px-8">
 						<div class="relative mx-auto max-w-[46rem]">
 							<div inert={!!stamped}>
@@ -420,6 +480,10 @@
 									{#if !isEmail}
 										<span class="tag border border-line-strong bg-paper text-ink">
 											LinkedIn message
+										</span>
+									{:else if !hasTo}
+										<span class="tag border border-line-strong bg-paper text-ink">
+											No email yet
 										</span>
 									{:else if verifiedNow}
 										<EmailTag verification="verified" />
@@ -483,13 +547,14 @@
 										</div>
 										<div class="head-line">
 											<label for="f-subject">Subject</label>
-											<input
+											<!-- A textarea so a long subject wraps instead of being cut off; Enter adds no line. -->
+											<textarea
 												id="f-subject"
-												class="edit font-medium"
-												type="text"
+												class="edit body font-medium"
+												rows="1"
 												aria-describedby="edit-hint"
-												bind:value={working[selected.id].subject}
-											/>
+												onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
+												bind:value={working[selected.id].subject}></textarea>
 										</div>
 									{:else}
 										<p class="head-line">
@@ -518,9 +583,7 @@
 												bind:value={working[selected.id].greeting}></textarea>
 										{/if}
 										<div class="ai">
-											<p id="f-opening-note" class="ai-note">
-												Written by {selected.model ?? 'AI'}, check this part
-											</p>
+											<p id="f-opening-note" class="ai-note">Written by AI, check this part</p>
 											<p id="f-opening-hint" class="sr-only">
 												Highlighted words come from a saved fact.
 											</p>
@@ -641,6 +704,18 @@
 											<span class="font-medium">Not done.</span>
 											{notice.text}
 										</span>
+									{:else if notice.kind === 'confirm-to'}
+										<span>Found {notice.email}. Replace the address you typed in To?</span>
+										<Button
+											variant="outline"
+											size="sm"
+											onclick={() => notice?.kind === 'confirm-to' && useFound(notice.email)}
+										>
+											Use {notice.email}
+										</Button>
+										<Button variant="quiet" size="sm" onclick={() => (notice = null)}>
+											Keep mine
+										</Button>
 									{:else if notice.kind === 'copied'}
 										<span>{notice.what} copied.</span>
 									{:else}
@@ -702,7 +777,7 @@
 								</Button>
 								{#if block || stamped}
 									<Button
-										variant="primary"
+										variant={hasTo || !isEmail ? 'primary' : 'outline'}
 										class="max-sm:w-full"
 										disabled
 										aria-describedby={block ? 'send-why' : undefined}
@@ -744,23 +819,28 @@
 
 							<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
 								{#if isEmail}
-									<button
-										type="button"
-										class="underline"
-										onclick={() => copy(w.to.trim(), 'Address')}
-									>
-										Copy To
-									</button>
-									<button
-										type="button"
-										class="underline"
-										onclick={() => copy(w.subject, 'Subject')}
-									>
-										Copy subject
-									</button>
-									<button type="button" class="underline" onclick={() => copy(message, 'Body')}>
-										Copy body
-									</button>
+									<details>
+										<summary class="cursor-pointer underline">Copy parts</summary>
+										<div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+											<button
+												type="button"
+												class="underline"
+												onclick={() => copy(w.to.trim(), 'Address')}
+											>
+												Copy To
+											</button>
+											<button
+												type="button"
+												class="underline"
+												onclick={() => copy(w.subject, 'Subject')}
+											>
+												Copy subject
+											</button>
+											<button type="button" class="underline" onclick={() => copy(message, 'Body')}>
+												Copy body
+											</button>
+										</div>
+									</details>
 									{#if resumeName}
 										<a class="underline" href={resolve('/resume')} download>Download resume</a>
 									{/if}
@@ -797,7 +877,9 @@
 
 				<aside
 					id="sources"
-					class="border-t lg:border-t-0 lg:border-l {sourcesOpen ? '' : 'hidden'} xl:block"
+					class="border-t lg:col-start-3 lg:row-start-1 lg:border-t-0 lg:border-b {sourcesOpen
+						? ''
+						: 'hidden'} xl:block"
 					aria-label="Where this came from"
 				>
 					<DraftSource

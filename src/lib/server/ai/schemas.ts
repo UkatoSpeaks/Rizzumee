@@ -244,3 +244,52 @@ export const fundingSchema = z.object({
 		.max(20)
 });
 export type FundingExtraction = z.infer<typeof fundingSchema>;
+
+const MAX_POINT_WORDS = 30;
+
+/** Every rule a {useful_point} sentence breaks; empty when it follows them all. */
+export function usefulPointProblems(
+	point: string,
+	skill: string,
+	ctx: Omit<OpeningContext, 'template'>
+): string[] {
+	const problems: string[] = [];
+	const lower = point.toLowerCase().replace(/\u2019/g, "'");
+	for (const [re, name] of BANNED) if (re.test(lower)) problems.push(`uses "${name}"`);
+	if (DASHES.test(point)) problems.push('uses a dash');
+	if (EMOJI.test(point)) problems.push('uses an emoji');
+	if (sentencesOf(point).length !== 1) problems.push('must be one sentence');
+	const words = point.trim().split(/\s+/).length;
+	if (words > MAX_POINT_WORDS) problems.push(`is ${words} words, at most ${MAX_POINT_WORDS}`);
+	// The skill must be the sender's own words, and the point must actually use it.
+	if (!plain(`${ctx.skills} ${OWN_PROJECTS}`).includes(plain(skill)))
+		problems.push(`names "${skill}", which is not in the skills summary`);
+	const known = new Set(words4(skill));
+	if (known.size && !words4(point).some((w) => known.has(w)))
+		problems.push('does not use the skill it names');
+	const extra = unsupported(point, { ...ctx, template: '' });
+	if (extra.length)
+		problems.push(`says ${extra.join(', ')}, which is not in the facts or the skills summary`);
+	return problems;
+}
+
+/** One point resting on one offered fact, or null with the reason nothing honest fits. */
+export function usefulSchema(
+	ctx: Omit<OpeningContext, 'template'> & { factIds: readonly number[] }
+) {
+	return z
+		.object({
+			point: z.string().trim().min(1).nullable(),
+			factId: z.number().int().nullable(),
+			skill: z.string().trim().nullable(),
+			reason: z.string().trim().max(200)
+		})
+		.superRefine((v, issue) => {
+			if (v.point === null) return;
+			if (v.factId === null || !ctx.factIds.includes(v.factId))
+				issue.addIssue({ code: 'custom', message: 'The point must rest on one offered fact' });
+			if (!v.skill) issue.addIssue({ code: 'custom', message: 'The point must name its skill' });
+			for (const p of usefulPointProblems(v.point, v.skill ?? '', ctx))
+				issue.addIssue({ code: 'custom', message: `The point ${p}` });
+		});
+}

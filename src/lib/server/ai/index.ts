@@ -7,7 +7,8 @@ import { askJson, type AiCache } from './ask';
 import { extractPrompt, type PageForAi } from './prompts/extract';
 import { openingPrompt, type FactForAi } from './prompts/opening';
 import { fundingPrompt, type ArticleForAi } from './prompts/funding';
-import { extractionSchema, fundingSchema, openingSchema } from './schemas';
+import { usefulPrompt } from './prompts/useful';
+import { extractionSchema, fundingSchema, openingSchema, usefulSchema } from './schemas';
 import { createLimiter, GEMINI_LIMITS, GROQ_LIMITS, type Limits, type Pace } from './limits';
 import { gemini, groq } from './providers';
 
@@ -108,6 +109,24 @@ export function writeOpening(input: {
 		],
 		openingPrompt(input),
 		openingSchema({ ...input, factIds: input.facts.map((f) => f.id) }),
+		{ cache: dbCache, useCache: !input.avoid }
+	);
+}
+
+/**
+ * {useful_point}: Flash-Lite, then Groq. "Try another" (avoid set) skips the cache so the user
+ * gets a different sentence.
+ */
+export function writeUsefulPoint(input: {
+	company: string;
+	facts: FactForAi[];
+	skills: string;
+	avoid?: string;
+}) {
+	return askJson(
+		[fast(), backup()],
+		usefulPrompt(input),
+		usefulSchema({ ...input, factIds: input.facts.map((f) => f.id) }),
 		{ cache: dbCache, useCache: !input.avoid }
 	);
 }

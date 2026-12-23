@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { contacts, emails, facts, startups } from '../src/lib/server/db/schema.ts';
-import { drafts, startups as sampleStartups } from '../src/lib/sample-data/index.ts';
+import { drafts, samplePeople, startups as sampleStartups } from '../src/lib/sample-data/index.ts';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set. Run with the .env file present.');
@@ -73,6 +73,14 @@ if (process.argv.includes('--remove')) {
 			opening: draft.opening,
 			factQuotes
 		});
+		// Someone else at the company, email not looked up yet: for "Get email" and switching person.
+		for (const p of samplePeople.filter((x) => x.startupId === s.id))
+			await db.insert(contacts).values({
+				startupId: row.id,
+				name: p.name,
+				role: p.role,
+				isFounder: /founder/i.test(p.role)
+			});
 	}
 	console.log(
 		`Sample data added: ${sampleStartups.length} startups, ${drafts.length} drafts. Remove it with pnpm db:seed --remove.`

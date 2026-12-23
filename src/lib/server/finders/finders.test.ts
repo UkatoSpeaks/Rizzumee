@@ -369,6 +369,19 @@ describe('reveal', () => {
 		expect(isFinal(store.saved[0])).toBe(true);
 	});
 
+	it('Get email on Check emails after a search on the startup page calls no finder', async () => {
+		const store = memoryStore();
+		const first = fakeFinder('skrapp', [none]);
+		await reveal(1, input, [first.finder], store);
+		const later = fakeFinder('skrapp', [found('verified')]);
+		const loice = fakeFinder('loice', [found('verified')]);
+		expect(await reveal(1, input, [later.finder, loice.finder], store)).toEqual({
+			status: 'already'
+		});
+		expect(later.calls() + loice.calls()).toBe(0);
+		expect(store.saved).toHaveLength(1);
+	});
+
 	it('a budget block saves nothing and lets the person be tried later', async () => {
 		const store = memoryStore();
 		const a = fakeFinder('loice', [new BudgetError('Apify: $4.49 of $4.50 used')]);

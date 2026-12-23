@@ -1,12 +1,17 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (vibe: "ruled paper ledger, flat colour blocks, calm")
  * paper: #fcfcfb · accent: #d96f35 (main action only) · display: Host Grotesk · body: Host Grotesk
- * nav: top bar, wordmark + the three workflow steps (fixed bottom bar under 1024px) + Stats, Settings + emails left today · signature: the Today scene panel (sky, hills, one landmark per startup) beside the ruled list · states: loading, empty, error, full
+ * nav: top bar, wordmark + the three workflow steps (fixed bottom bar under 1024px) + Stats, Settings + emails left today · signature: the Pick startups desk clipping (torn newsprint, Newsreader headline, orange highlighter, match stamp) · states: loading, empty, error, full
  * axes: light/grotesk/warm-orange · posture: ruled grid · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, one family and flat blocks risk monotony; the Today scene panel (72px name, full-colour sky) is the one loud surface and carries the rhythm */
-/* Hallmark · waive 80 · the Today scene panel is a drawn sky, hills and landmark by the owner's brief · it is decoration per startup, not a stand-in for a photograph; the startups have no pictures to show */
-/* Hallmark · waive 39b · startup list rows are full-width ruled buttons 85 to 110px tall, not controls · each startup row carries name, round, amount and score, so it stands taller than a 40px control */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: V, the app borrows the landing clippings; the desk clipping is the one loud surface on Pick startups and everything around it stays quiet */
+/* Hallmark · waive 39b · Next up items are small clippings that are buttons, 70 to 100px tall · each carries a name and its round, so it stands taller than a 40px control */
 /* Hallmark · waive 19 · "cutting-edge" sits only in the aria-hidden generic email of scene 3, struck and dropped · it is the cliché Rizzume removes, shown so it can be crossed out */
-/* Hallmark · waive 67 · .stamp-mark holds READY FOR YOUR OK, VERIFIED and APPROVED · rubber stamps on paper in the story (DESIGN.md, Clippings), not labels */
+/* Hallmark · waive 67 · .stamp-mark holds READY FOR YOUR OK, VERIFIED, APPROVED, GOOD MATCH, MAYBE, NOT YOUR AREA and KEPT · rubber stamps on paper (DESIGN.md, Clippings), not labels */
+/* Hallmark · redesign: full · /today · waive 26a · :focus-visible is global in this file (ink, 2px, instant); the linter reads one file at a time */
+/* Hallmark · waive 38iii · the round and amount sit under the orange highlighter in the clipping headline by the owner's brief, as on the landing page */
+/* Hallmark · dropped from /today: the website form, "Is this them?" and Search Google (moved to /startups/[id], asked after Keep, by the owner's brief) · the /startups/<id> links on drafted rows, which now point to /review ("Next: check email") · decide() split into skip() and keep() */
+/* Hallmark · reworded /today headings by the owner's brief: "Pick startups" to "Would you work here?", "Up next" to "Next up", "Decided" to "Kept today" and "Skipped today", "Why this score" to "Why it could suit you", "Needs website" to a note on the clipping */
+/* Hallmark · redesign: full · /startups/[id] · four steps beside the small desk clipping, one open step with one orange button, by the owner's brief · restyle: /review and /pipeline take the question titles ("Does this sound like you?", "Any replies yet?") and lose the side borders and vertical rules */
+/* Hallmark · dropped from /startups/[id] by the owner's brief: the score and its "?" rows, "Not researched yet", the finder credit numbers (one quiet line remains when a finder is over 80%), the open "Add a person" form (behind "Add someone else") · reworded: "Research again" to "Read their site again", "Facts" to "What we know", "Needs website" to "We couldn't find it. Search, then paste it here.", "Write email" to "Read your email" */
 /* Owner decision, recorded: Review's email text is borderless until hovered or focused (gate 40), because the owner asked for text that is "edited by clicking it"; a light outline on hover and focus and the "Click any text to edit" hint carry the affordance. Fact clippings are buttons that wrap (49a) because they are quoted text, not labels. */
 /* Owner decision, recorded: uppercase 13px field labels tracked 0.04em. Hallmark gate 67 is Floor and stays open by the owner's explicit choice in the brief. */
 @import 'tailwindcss';
@@ -152,62 +157,6 @@
 			100% 0.4em no-repeat;
 	}
 
-	/* Today scene panel: the one full-colour surface (DESIGN.md, Scene panel). */
-	[data-scene='morning'] {
-		--sky-top: var(--color-scene-morning-sky-top);
-		--sky-bottom: var(--color-scene-morning-sky-bottom);
-		--hill-far: var(--color-scene-morning-hill-far);
-		--hill-near: var(--color-scene-morning-hill-near);
-		--landmark: var(--color-scene-morning-landmark);
-	}
-	[data-scene='dusk'] {
-		--sky-top: var(--color-scene-dusk-sky-top);
-		--sky-bottom: var(--color-scene-dusk-sky-bottom);
-		--hill-far: var(--color-scene-dusk-hill-far);
-		--hill-near: var(--color-scene-dusk-hill-near);
-		--landmark: var(--color-scene-dusk-landmark);
-	}
-	[data-scene='mint'] {
-		--sky-top: var(--color-scene-mint-sky-top);
-		--sky-bottom: var(--color-scene-mint-sky-bottom);
-		--hill-far: var(--color-scene-mint-hill-far);
-		--hill-near: var(--color-scene-mint-hill-near);
-		--landmark: var(--color-scene-mint-landmark);
-	}
-	[data-scene='lilac'] {
-		--sky-top: var(--color-scene-lilac-sky-top);
-		--sky-bottom: var(--color-scene-lilac-sky-bottom);
-		--hill-far: var(--color-scene-lilac-hill-far);
-		--hill-near: var(--color-scene-lilac-hill-near);
-		--landmark: var(--color-scene-lilac-landmark);
-	}
-	[data-scene='lemon'] {
-		--sky-top: var(--color-scene-lemon-sky-top);
-		--sky-bottom: var(--color-scene-lemon-sky-bottom);
-		--hill-far: var(--color-scene-lemon-hill-far);
-		--hill-near: var(--color-scene-lemon-hill-near);
-		--landmark: var(--color-scene-lemon-landmark);
-	}
-	.scene {
-		background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
-	}
-	/* The near hill is a hard stop in the gradient, not a border, so it follows the rounded corners. */
-	.scene-swatch {
-		background: linear-gradient(
-			to bottom,
-			var(--sky-top),
-			var(--sky-bottom) 68%,
-			var(--hill-near) 68%
-		);
-		border-radius: 3px;
-	}
-	/* Fine paper grain over the sky; noise only, so it carries no colour of its own. */
-	.grain {
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-		opacity: 0.07;
-		mix-blend-mode: multiply;
-		pointer-events: none;
-	}
 	.hero-title {
 		overflow-wrap: break-word;
 		min-width: 0;
@@ -215,6 +164,21 @@
 		font-weight: 500;
 		line-height: 0.98;
 		letter-spacing: -0.03em;
+	}
+	/* A text field: a white box with a line-strong border, as on Settings and Add a startup. */
+	.field {
+		width: 100%;
+		min-height: 40px;
+		padding-inline: 12px;
+		border: 1px solid var(--color-line-strong);
+		border-radius: var(--radius-panel);
+		background: var(--color-sheet);
+		color: var(--color-ink);
+	}
+	.field:disabled {
+		background: var(--color-desk);
+		color: var(--color-muted);
+		cursor: not-allowed;
 	}
 	.section-head {
 		overflow-wrap: break-word;
@@ -235,39 +199,6 @@
 		}
 		.section-head {
 			font-size: var(--text-display);
-		}
-	}
-	.scene-name {
-		font-size: var(--text-3xl);
-		font-weight: 500;
-		line-height: 0.95;
-		letter-spacing: -0.03em;
-	}
-	.scene-name[data-long] {
-		font-size: 36px;
-	}
-	@media (min-width: 64rem) {
-		.scene-name {
-			font-size: 64px;
-		}
-		.scene-name[data-long] {
-			font-size: 48px;
-		}
-	}
-	@media (min-width: 80rem) {
-		.scene-name {
-			font-size: var(--text-scene);
-		}
-	}
-	.scene-amount {
-		font-size: 24px;
-		font-weight: 500;
-		line-height: 1.1;
-		letter-spacing: -0.015em;
-	}
-	@media (min-width: 64rem) {
-		.scene-amount {
-			font-size: var(--text-amount);
 		}
 	}
 }

@@ -28,6 +28,14 @@ export interface Signals {
 	remote: boolean | null;
 }
 
+export interface UsefulPointRow {
+	text: string;
+	/** The saved fact it rests on, shown as its source. Null when the user wrote it from scratch. */
+	factId: number | null;
+	sourceUrl: string | null;
+	sourceName: string | null;
+}
+
 export const startups = pgTable('startups', {
 	id: serial('id').primaryKey(),
 	name: text('name').notNull(),
@@ -61,6 +69,12 @@ export const startups = pgTable('startups', {
 		.default('new'),
 	decidedAt: timestamp('decided_at', { withTimezone: true }),
 	lastError: text('last_error'),
+	/** Step 2 on the startup page: the person the user chose to write to. */
+	chosenContactId: integer('chosen_contact_id'),
+	/** Step 3: the role the email asks for, filling {role}. Null until the user confirms it. */
+	pitchRole: text('pitch_role'),
+	/** Step 3: one sentence for {useful_point}, with the fact it rests on. Null leaves the line out. */
+	usefulPoint: jsonb('useful_point').$type<UsefulPointRow>(),
 	aiModel: text('ai_model'),
 	isSample: boolean('is_sample').notNull().default(false),
 	createdAt: createdAt()

@@ -5,10 +5,18 @@ The locked system. Every UI task and every Hallmark run reads this first, and al
 ## System
 
 - Genre: modern-minimal, app screen (a daily tool, not a landing page: no hero, no marketing sections)
-- Theme: custom. Vibe: "ruled paper ledger, flat colour blocks, calm"
-- Principle source: causaprima.com (principles only, nothing copied)
-- Structure: visible 1px hairlines are the layout. No floating cards, no shadows.
-- One exception to "flat": the **scene panel** on Today (see below). It is the only full-colour, illustrated surface in the app.
+- Theme: custom. Vibe: "news clippings on a paper desk, one orange highlighter, calm"
+- The app shares the landing page's materials: torn newsprint clippings, Newsreader headlines, the orange highlighter, contact cards, rubber stamps, halftone. A first-time user should feel they walked from the landing page into the same room.
+- Structure: hairlines divide rows; clippings are paper objects on the desk. No floating UI cards.
+
+## The screen rule (every app screen)
+
+- **One question as the title.** Pick startups: "Would you work here?" Startup page: "Write to {company}". Check emails: "Does this sound like you?" Track replies: "Any replies yet?"
+- **One orange button**, the next step. Everything else is quieter: outline, quiet text, or a link.
+- **Plain words.** Never show "research", "facts", "score", "finder" or "pipeline". Say "reading their website", "what we know", "match", "email search", "replies".
+- **Empty screens** say what to do next in one sentence, with one button.
+- **No side columns.** The page background runs to the screen edges. Content sits in a centred 1280px container with no vertical border lines and no grid dots.
+- **Removed for good:** the scene panel (sky gradients, hills, landmarks), scene colour swatches, the "70 / 100" figure, "?" unknown rows, the split score row.
 
 ## Tokens
 
@@ -41,7 +49,7 @@ The locked system. Every UI task and every Hallmark run reads this first, and al
 
 Each colour means one thing, on every app screen (Today, Review and the rest):
 
-- **Orange:** the main action on a screen, and the highlighter (the current step in the nav, words that came from a fact, the margin line beside the AI-written opening).
+- **Orange:** the main action on a screen, and the highlighter (the current step in the nav, the round and amount in a clipping headline, words that came from a fact, the margin line beside the AI-written opening).
 - **Green:** verified or done.
 - **Sand:** selected. The chosen row in a list gets a sand fill and a 3px ink bar on its left edge. Hover is newsprint (sand mixed into paper).
 - **Blue (sky, periwinkle, navy):** decoration only. It never marks a state: not selected, not active, not "practice", not a link.
@@ -61,38 +69,23 @@ Each colour means one thing, on every app screen (Today, Review and the rest):
 | line-strong on sheet | 3.4:1 | hover and focus outline on editable email text  |
 | orange, gold, sky    | <4.5  | never as text colour on paper; blocks/fill only |
 
-### Scene palettes (Today's focused startup)
-
-Five scenes, picked per startup by a stable hash of its id (`sceneFor` in `src/lib/today.ts`), so a startup keeps its scene everywhere (panel and Up next swatch). Tokens live in `tokens.css` as `--color-scene-<name>-<role>`.
-
-| Scene   | Sky top | Sky bottom | Far hill | Near hill | Landmark | Shape           |
-| ------- | ------- | ---------- | -------- | --------- | -------- | --------------- |
-| morning | #a9cdfb | #f5e6d3    | #b5d0a0  | #7fae78   | #e07a3f  | arch            |
-| dusk    | #f4b8a3 | #fbe3cf    | #e0a68f  | #c98a74   | #7f9be0  | stepped tower   |
-| mint    | #b6e3d2 | #eef4df    | #93c9ae  | #6fb194   | #e9a23b  | needle and disc |
-| lilac   | #cdc8f3 | #f4e8ef    | #b3abe4  | #968ed8   | #e07a6a  | dome on a drum  |
-| lemon   | #f3dc86 | #fbf2d6    | #dcc06a  | #c4a44e   | #5fa8c8  | three masts     |
-
-Rule: every scene colour is at least 5.2:1 against ink, so ink text passes AA wherever it lands, even over a hill or the landmark. All text on the panel is ink. A new scene must pass the same check.
-
 ## Type
 
-- One family: Host Grotesk, self-hosted woff2 in `static/fonts`. Weights 400 and 500 only.
+- UI family: Host Grotesk, self-hosted woff2 in `static/fonts`. Weights 400 and 500 only.
+- Clipping family: Newsreader (`--font-news`), only inside newspaper clippings, in the app as on the landing page. Headline 600, body 400, dateline italic.
 - Page heading: 44px (40 on mobile), weight 500, line-height 1, letter-spacing -0.02em.
 - Panel heading: 28px, 500, line-height 1.1, -0.015em.
 - Body: 16px (17px in the email editor), 400, line-height 1.5.
-- Label: 13px, 500, uppercase, letter-spacing 0.04em, muted. Used for field names (Round, Amount, To, Subject) and column heads only. Never a heading above a heading.
-- Scene name (Today panel): 72px desktop, 64px from 1024 to 1279px, 44px under 1024, weight 500, line-height 0.95, -0.03em. Names over 30 characters step down to 48px (36 on mobile) so they fit in three lines without pushing the score below the fold.
-- Scene amount: 32px (24 on mobile), 500, line-height 1.1. The second biggest thing on Today.
-- Score figure: 56px (44 on mobile), 500, line-height 1.
+- Label: 13px, 500, uppercase, letter-spacing 0.04em, muted. Used for field names (Round, Amount, To, Subject) only. Redesigned screens use sentence-case side headings ("Next up", "Kept today") in 16px 500 instead; uppercase is kept only for rubber stamps.
+- Question title (`.section-head`, shared with the landing page): 40px on phones, 56px at 1024+, 500, sentence case.
+- Desk clipping headline: Newsreader 600, 31px on phones, 40px at 1024+ (names over 30 characters step down to 26 / 32px).
 - Numbers: `font-variant-numeric: tabular-nums` wherever figures line up.
 - Lists of words: active item in ink, the rest in muted.
 
 ## Grid
 
-- Container: max 1280px, centred. At wider screens the gutters grow, the grid does not.
-- Hairlines: 1px `--color-line`. Horizontal rules run the full viewport width; vertical rules divide the container's columns.
-- Dots: 7px solid ink squares-rounded-to-circles placed on key intersections (the corners of the focused panel, the nav rule meeting a column rule). At most four per screen.
+- Container: max 1280px, centred, no side borders. At wider screens the gutters grow, the grid does not, and the paper background runs edge to edge.
+- Hairlines: 1px `--color-line`, horizontal only on redesigned screens (under the nav, between list rows). No vertical column rules and no grid dots in the app; they stay on the landing page.
 - Spacing scale: 4, 8, 12, 16, 24, 32, 48, 64.
 - Breakpoints: stacked under 1024px; mobile layout under 640px. No horizontal scroll at 375px.
 
@@ -105,7 +98,7 @@ Empty states keep the old square, half-disc and dot at 64-96px until the new mar
 
 ## Components
 
-- **Primary button:** orange fill, ink text, pill, 40px tall (44px hit area), weight 500. One per screen.
+- **Primary button:** orange fill, ink text, pill, 40px tall (44px hit area), weight 500. One per screen, and it is always the next step.
 - **Secondary button:** paper fill, 1px `--color-line-strong` border, ink text, pill, same height.
 - **Quiet button:** text only, ink, underline on hover (Undo, Reject).
 - **Tag:** pill, 24px, 13px text, sentence case. Fills: sand (neutral), green + paper text ("Email verified"), paper with gold 1px border and ink text ("Email not verified").
@@ -113,10 +106,11 @@ Empty states keep the old square, half-disc and dot at 64-96px until the new mar
 - **Inner panel:** 8px radius, sand fill, no border, no shadow.
 - **Field:** no box by default; a label above, a hairline below. Focus: 2px ink outline.
 - **Keyboard hint:** `kbd` in a 1px line-strong pill, 12px, shown on desktop only.
-- **Scene panel (Today only):** the focused startup. Full width of its column, no radius, no border. Sky is a vertical gradient (top to bottom), a fine grain over it (SVG noise, 7% opacity, multiply), two hills along the bottom and one landmark standing on the far hill, near the right edge (clear of the text). Height: `clamp(300px, 100dvh - 430px, 520px)` on desktop, content height on mobile. Holds only: name, one-line description, amount line ("$3.2M Seed, 12 days ago"; the age never wraps).
-- **Score row:** ruled top and bottom, two columns. Left: score figure, "/ 100", a two-word verdict. Right: reasons as plain text, each led by a 14px tick (green, fits) or cross (muted, misses) with "Fits:" / "Misses:" for screen readers. No pills, no panel fill.
-- **Meta line:** one 14px muted line under the score row: location, domain, source link, funded date. Dates never wrap.
-- **Up next row:** 16px scene swatch (that startup's sky gradient with its near-hill colour along the bottom), name in ink, clamped to 2 lines, score on the right. Sorted by score, highest first.
+- **Desk clipping:** the startup in front of you. A torn newsprint clipping (`.clip`, `tornClip`) rotated -1.5deg with the one soft drop shadow, max 720px wide. Dateline (italic): source and funded date, linking to the article. Headline reads like news: "{company} raises {amount} {round}", the amount and round under the orange highlighter; a missing amount is left out ("raises a Series A"); a missing round says "raises new funding". Then "What they do:" and one sentence, beside a halftone block. Small sans notes inside the clipping: "No website yet. You add it after Keep." or "Might be example.com. You confirm it after Keep.", and "Sample, made up for practice".
+- **Match stamp:** a rubber stamp on the clipping's top-right corner: GOOD MATCH (green), MAYBE (ink), NOT YOUR AREA (muted ink). It comes from known reasons only (`matchOf` in `src/lib/today.ts`): unknowns never raise it. The number score is kept only for sorting and never shown.
+- **Why it could suit you / We don't know yet:** two short plain-text lines under the clipping. Up to 3 reasons that fit; the unknowns as a plain list ("team size, hiring or remote"). Misses, when any, as "Might not suit you:".
+- **Small clipping:** a Next up item. A smaller torn clipping, name (Newsreader 600) and round only, alternating ±1.5deg, a full-width button.
+- **Kept today list:** ruled rows, name plus its one next step as a link that opens that step (`/startups/{id}?step=…`): "Next: add website", "Next: choose a person", "Next: choose your role", "Next: get their email", "Next: add a fact", "Next: check email".
 - **Dialog:** paper, 1px ink border, 8px radius, ink backdrop at 40%, no blur. Used only for "Approve and send".
 
 ## States
@@ -127,7 +121,7 @@ Every data region has four states: loading (hairline skeleton in the shape of th
 
 - Character: brisk. 150-250ms, `cubic-bezier(0.2, 0, 0, 1)`, `transform`, `opacity` and `background-color` only.
 - Only for feedback and state change: row focus, panel swap, toast, dialog.
-- Today decisions: Keep slides the scene panel out to the right, Skip to the left (250ms, translate + fade), then the next panel fades in (150ms). Picking from the list or Undo only fades.
+- Pick startups: Skip draws a pencil line across the clipping and slides it away to the left (250ms); the next clipping fades in (150ms). Keep lands a green KEPT stamp on the clipping (250ms scale and fade), then opens the startup page. Picking from Next up or Undo only fades. Reduced motion: all of it is instant.
 - `prefers-reduced-motion: reduce`: every transition ends at once.
 
 ## Focus and keyboard
@@ -143,7 +137,7 @@ Every data region has four states: loading (hairline skeleton in the shape of th
 
 ## Don't
 
-- Cards with shadows, gradients (outside the scene panel), cards inside cards, glassmorphism.
+- Cards with shadows (clippings are paper, not cards), gradients, cards inside cards, glassmorphism.
 - Orange for anything but the main action. Gold or orange as text colour.
 - Emojis, icons as decoration, status dots without words.
 - Weights other than 400 and 500. A second font family.
@@ -156,24 +150,43 @@ The nav says where you are in one workflow. Someone new should know in 3 seconds
 
 - **Left:** the mark and "Rizzume", linking to `/`.
 - **Centre:** the workflow as three steps joined by short hairlines: `1 Pick startups` (/today), `2 Check emails` (/review), `3 Track replies` (/pipeline). The number is plain text. A count shows in a small ink pill only when something is waiting.
+- **Counts match the page.** The page that owns a count publishes it (`setNavCount` context from the layout), so the nav pill and the page's own count change on the same frame, before the server catches up. Pick startups publishes how many are left today.
 - **Current step:** ink, weight 500, with a thick orange highlighter stroke under the words. Other steps are ink at 400 (never pale grey); hover underlines.
-- **Right:** Stats and Settings as quieter muted links (in a Menu below 1280px), "7 sends left", then the **Practice mode** pill.
-- **Practice mode** (shown while `DRY_RUN=true`): an outline pill. Hover, focus or tap shows "Nothing is really sent. Approved emails are only saved." in a small paper tooltip; Escape or a tap elsewhere hides it. Screen readers get it as the button's description.
-- **Unbuilt pages** carry a small muted "Soon".
-- **Under 1024px:** top bar has the mark, Practice mode and Menu (Stats, Settings, sends left on phones). The three steps sit in a fixed bottom bar (56px plus the safe area), each step's count as words below its label ("5 waiting", "Soon"). `--app-bar` holds that height; page action bars sit on top of it, never over it.
+- **Right:** Stats and Settings as quieter muted links (in a Menu below 1280px), then "10 emails left today".
+- **Under 1024px:** top bar has the mark and Menu (Stats, Settings, sends left on phones). The three steps sit in a fixed bottom bar (56px plus the safe area), each step's count as words below its label ("5 waiting"). `--app-bar` holds that height; page action bars sit on top of it, never over it.
 
 ## Page heading (every app screen)
 
-`PageHead`: a 28px title and one line saying what to do, ruled below. Counts or a status go on the right.
+Redesigned screens open with their question as the H1 (`.section-head`), a small count tag beside it ("3 left today") and quiet secondary actions on the right. Screens not yet redesigned still use `PageHead` (a 28px title and one line saying what to do).
 
-- Pick startups: "Keep the ones you’d want to work at." (then "All checked for today." when done)
-- Check emails: "Read it, fix it, then approve it."
-- Unbuilt pages say what they will be for, and "Not built yet" below.
+## Pick startups (`/today`)
+
+Title: "Would you work here?"
+
+- **Top line:** "3 left today" tag (the same number as the nav pill), then "Find new startups" (outline) and "Add" (outline) on the right, with one small muted line about the feeds ("Last checked 23 Dec, 5:23 pm", "Reading their websites…").
+- **Desk (8 of 12 columns at 1024+):** the desk clipping, then "Why it could suit you" and "We don't know yet", then Undo (quiet), Skip (outline) and Keep (primary) with their K, S, U keys. At 1024+ that bar sticks to the bottom edge, so Skip and Keep are on the first screen at 1024 x 768. Under 1024px the three buttons sit in a bar above the step bar.
+- **Side (4 columns):** "Next up": the other startups left today as small clippings, best match first (↑ ↓ move through them). "Kept today": each kept startup with its next step. "Skipped today": names only, muted.
+- **Website:** never a form on this screen. The clipping carries a small note; the website is asked for on the startup page after Keep, as its single next step.
+- **Empty:** no startups: "No new startups yet. Find some in today's funding news." with Find new startups. All checked: "All checked for today." and one button for the next step (Check emails when drafts wait, else the first kept startup, else Find new startups).
+
+## Startup page (`/startups/[id]`)
+
+Title: "Write to {company}". It guides one step at a time.
+
+- **Layout:** at 1024+ the small clipping (4 columns) and the steps (8 columns); stacked below. Under the clipping: "Company LinkedIn" (the real link from their site or the article) or "Find on LinkedIn" (LinkedIn's company search) plus "Paste link". Then "More about {company}", closed: round, amount, source and what we know.
+- **Steps:** a ruled list of 4: Find their website, Choose who to write to, Choose your role, Get their email. Only the open step shows its body and its ONE orange button. Finished steps are one line: green tick, name, the answer in muted text, and "Change". Later steps show only their name, muted.
+- **1 Find their website:** skipped when known. "We couldn't find it. Search, then paste it here." Search Google (name plus what they do) is orange until a link is pasted, then "Use this website" is; then "Reading their site, about 30 seconds" and it moves on by itself. "Is this them?" with Yes / No for a name-only guess.
+- **2 Choose who to write to:** contact cards as on the landing page (paper, 1px ink rule, 8px radius), founders first, 3 at most, then "Show everyone". One card carries the sand tag "Best person to write to" and a few words why; its "Write to {first name}" is orange, the others outline. "Add someone else" is a link that opens the form. Each card has LinkedIn or Find on LinkedIn plus Paste link.
+- **3 Choose your role:** pill radios: AI Engineer Intern (first, selected), at most 2 suggestions from Backend Engineer Intern, Full-Stack Engineer Intern and AI Agents Intern, and "Type my own". Under it "One thing you could help with": one editable sentence, its source link, "Try another" and "Leave it out"; when nothing honest fits it says so and the line is left out. Orange: "Use this role".
+- **4 Get their email:** "Reveal email", then the address on a paper slip with a VERIFIED (green) or NOT VERIFIED / CATCH-ALL (gold rule, ink) stamp and its source; the button becomes "Read your email" (opens Check emails). Nothing found: "Write a LinkedIn message" and "Add email myself". One quiet line only when free credits are over 80% used.
+- **Weak match:** a sand band under the title, "This may not suit you: …", with "Skip it".
+- **Never shown here:** the score, "?" rows, "Not researched yet", credit numbers.
 
 ## Review (`/review`)
 
 A daily screen: calm and fast. One focus, the email. It borrows the newsprint clippings and the orange highlighter from the landing page, and the rubber stamp. No scroll animation.
 
+- **Heading:** "Does this sound like you?" (`.section-head`) and one muted line, then a hairline. No side borders and no vertical rules: the desk colour of the email column separates the three parts.
 - **Layout:** 1280px and up: drafts list (224px), the email, "Where this came from" (304px). From 1024px: the sources fold into a "Show sources" button so the email has room; pressing it brings the panel back as a third column. From 768px: drafts as a row of buttons on top. Under 768px: Previous, "Draft 1 of 3", Next.
 - **Drafts list:** slim rows, startup name and person only. Selected: sand and the ink bar.
 - **Above the email, once:** "Rhea Castellan, Co-founder and CTO at Brightfold" with "Email verified" or "Email not verified" beside it, then the hint "Click any text to edit. Changes stay in this email."
@@ -186,17 +199,22 @@ A daily screen: calm and fast. One focus, the email. It borrows the newsprint cl
 - **Rewrite:** if the opening was edited by hand, it asks first; any rewrite can be restored once.
 - **At 1440 x 900** the whole sample email, To to attachment, and the bottom bar are visible without scrolling.
 
+## Track replies (`/pipeline`)
+
+Title: "Any replies yet?" and one muted line. Five columns at 1024+ (two at 640+), separated by space, not rules. Each column head is 16px 500 over a 1px ink rule, the count muted on the right. Cards are ruled rows; "Any reply?" is a sand panel.
+
 ## Landing page (`/`)
 
 The one marketing page. Its idea: **a funding news clipping turns into a cold email.** Every animation serves that story. Same tokens, grid lines, dots and Host Grotesk as the app; its own layout (no app nav, no sends counter, no Practice mode pill).
 
-### Clippings (the only new material)
+### Clippings (shared with the app)
 
-- **Face:** Newsreader (self-hosted variable woff2, `--font-news`), used **only inside newspaper clippings**. Headline 600, body 400, dateline italic. Never in UI, headings or buttons.
+- **Face:** Newsreader (self-hosted variable woff2, `--font-news`), used **only inside newspaper clippings**, here and in the app. Headline 600, body 400, dateline italic. Never in UI, headings or buttons.
+- **Code:** `landing.css` (`.clip`, `.news-*`, `.halftone`, `.hl-words`, `.mottle`) and `torn.ts` are the one source; app screens import them and never restyle them.
 - **Paper:** `--color-newsprint` (sand mixed into paper), fine noise grain, torn edges by `clip-path`, rotation within ±6deg, a soft drop shadow (the one shadow in the system, because clippings are physical paper on a desk).
 - **Art:** halftone geometric shapes only (ink dots on a 5-6px grid, faded by a mask). No photographs, no drawn scenes.
 - **Highlighter:** an orange SVG stroke behind ink text (ink on orange passes 4.7:1). The only orange that is not a button.
-- **Stamp:** "READY FOR YOUR OK" (hero), "VERIFIED" and "APPROVED" (scenes), green double rule on paper, rotated. Uppercase is allowed here because it is a physical rubber stamp, not a label.
+- **Stamp:** "READY FOR YOUR OK" (hero), "VERIFIED" and "APPROVED" (scenes), green double rule on paper, rotated. The app adds GOOD MATCH, MAYBE, NOT YOUR AREA and KEPT (Pick startups). Uppercase is allowed here because it is a physical rubber stamp, not a label.
 
 ### Hero
 

@@ -20,7 +20,10 @@
 		firstName: 'Riya',
 		company: 'Example Labs',
 		opening:
-			'I saw that Example Labs reads shipping forms with AI. I built ApplyAI, which reads resumes, so the problem feels familiar.'
+			'I saw that Example Labs reads shipping forms with AI. I built ApplyAI, which reads resumes, so the problem feels familiar.',
+		role: 'AI Engineer Intern',
+		usefulPoint:
+			'Your forms pipeline reads scanned documents, and I have built LLM extraction that checks each field before saving it.'
 	};
 	const problems = $derived([
 		...templateProblems(subject, body),
@@ -82,8 +85,10 @@
 						<h2 id="tpl-title" class="text-lg font-medium">My email template</h2>
 						<p class="mt-1 text-sm text-muted">
 							Used exactly as you save it. <code>{'{first_name}'}</code>,
-							<code>{'{company}'}</code> and <code>{'{opening}'}</code> are filled in. The AI writes only
-							the opening.
+							<code>{'{company}'}</code>, <code>{'{role}'}</code>, <code>{'{useful_point}'}</code>
+							and
+							<code>{'{opening}'}</code> are filled in. The AI writes only the opening and the
+							useful point; a line with an empty <code>{'{useful_point}'}</code> is left out.
 						</p>
 					</div>
 					<label class="grid gap-1">

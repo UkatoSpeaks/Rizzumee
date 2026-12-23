@@ -1,5 +1,5 @@
 // Pure logic behind the Review screen, kept free of Svelte so it is easy to test.
-import type { Draft, Fact } from '#lib/types/index.js';
+import type { Draft, Fact, Person } from '#lib/types/index.js';
 import {
 	composeBody,
 	fill,
@@ -41,12 +41,21 @@ export interface Working extends BodyParts {
 	secondOk: boolean;
 }
 
-const partsFor = (tpl: Template, name: string, company: string) =>
-	splitBody(fill(tpl.body, { firstName: firstName(name), company }));
+type Fills = Pick<Draft, 'company' | 'role' | 'usefulPoint'>;
+
+const varsFor = (name: string, d: Fills) => ({
+	firstName: firstName(name),
+	company: d.company,
+	role: d.role,
+	usefulPoint: d.usefulPoint
+});
+
+const partsFor = (tpl: Template, name: string, d: Fills) =>
+	splitBody(fill(tpl.body, varsFor(name, d)));
 
 export function startWorking(draft: Draft, tpl: Template): Working {
 	return {
-		...partsFor(tpl, draft.contact.name, draft.company),
+		...partsFor(tpl, draft.contact.name, draft),
 		name: draft.contact.name,
 		to: draft.contact.email,
 		subject: draft.subject,
@@ -60,10 +69,9 @@ export function startWorking(draft: Draft, tpl: Template): Working {
 
 /** A new name refills the greeting, rest and subject, but never overwrites words the user typed there. */
 export function renameWorking(w: Working, draft: Draft, tpl: Template, name: string): Working {
-	const was = partsFor(tpl, w.name, draft.company);
-	const now = partsFor(tpl, name, draft.company);
-	const subj = (n: string) =>
-		fill(tpl.subject, { firstName: firstName(n), company: draft.company });
+	const was = partsFor(tpl, w.name, draft);
+	const now = partsFor(tpl, name, draft);
+	const subj = (n: string) => fill(tpl.subject, varsFor(n, draft));
 	return {
 		...w,
 		name,
@@ -171,4 +179,43 @@ export function factsWithQuotes(draft: Pick<Draft, 'facts' | 'versions'>, openin
 /** Which AI version the opening is right now, or -1 once the user has edited it. */
 export function versionIndex(draft: Pick<Draft, 'versions'>, opening: string): number {
 	return (draft.versions ?? []).findIndex((v) => v.opening.trim() === opening.trim());
+}
+
+/** What a revealed address does to To: fill an empty To, nothing if it is already there, else ask first. */
+export function toAfterReveal(currentTo: string, found: string): 'fill' | 'same' | 'ask' {
+	const now = currentTo.trim().toLowerCase();
+	if (now === found.trim().toLowerCase()) return 'same';
+	return now ? 'ask' : 'fill';
+}
+
+/**
+ * Another person at this company: their name refills the greeting and subject (never words the
+ * user typed there), To becomes their revealed address or empty, and the ticks start over.
+ */
+export function switchWorking(
+	w: Working,
+	draft: Draft,
+	tpl: Template,
+	person: Pick<Person, 'name' | 'email'>
+): Working {
+	return {
+		...renameWorking(w, draft, tpl, person.name),
+		to: person.email ?? '',
+		unverifiedOk: false,
+		secondOk: false
+	};
+}
+
+export type ContactStep = 'website' | 'get' | 'searching' | 'found' | 'not_found';
+
+/** Which part of the Contact section shows. The website comes first: finders need the domain. */
+export function contactStep(
+	draft: Pick<Draft, 'startup'>,
+	person: Pick<Person, 'revealStatus' | 'email'> | null
+): ContactStep {
+	if (!draft.startup.domain) return 'website';
+	if (person?.revealStatus === 'found' && person.email) return 'found';
+	if (person?.revealStatus === 'searching') return 'searching';
+	if (person?.revealStatus === 'not_found') return 'not_found';
+	return 'get';
 }

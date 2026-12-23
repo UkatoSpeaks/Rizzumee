@@ -37,7 +37,20 @@ export interface Startup {
 	websiteGuess?: { domain: string; title: string; url: string } | null;
 	/** True once the automatic website search has run. */
 	websiteChecked?: boolean;
+	/** Step 2 on the startup page: the person chosen to write to. */
+	chosenContactId: number | null;
+	/** Step 3: the confirmed role, filling {role}. Null until confirmed. */
+	pitchRole: string | null;
+	/** Step 3: the {useful_point} sentence and its source. Null leaves the line out. */
+	usefulPoint: UsefulPoint | null;
 	isSample: boolean;
+}
+
+export interface UsefulPoint {
+	text: string;
+	factId: number | null;
+	sourceUrl: string | null;
+	sourceName: string | null;
 }
 
 export type Decision = 'kept' | 'skipped';
@@ -77,6 +90,11 @@ export interface Contact {
 export interface Draft {
 	id: string;
 	startupId: string;
+	/** The person this draft is to; switching person on Check emails moves the draft. */
+	contactId: number;
+	/** For the Contact section: website, company LinkedIn, and everyone saved at this company. */
+	startup: Startup;
+	people: Person[];
 	company: string;
 	isSample: boolean;
 	type: 'first' | 'follow_up';
@@ -86,6 +104,9 @@ export interface Draft {
 	contact: Contact;
 	subject: string;
 	opening: string;
+	/** Fills {role} and {useful_point} in the body; chosen on the startup page. */
+	role: string;
+	usefulPoint: string;
 	/** Which AI wrote the opening ("gemini:..."); absent for sample drafts. */
 	model?: string | null;
 	facts: Fact[];

@@ -65,33 +65,6 @@
 	--color-newsprint: color-mix(in srgb, var(--color-sand) 45%, var(--color-paper));
 	--color-grid-on-sky: color-mix(in srgb, var(--color-ink) 22%, transparent);
 
-	/* Today scene panels: every value is 5.2:1 or more against ink (see DESIGN.md). */
-	--color-scene-morning-sky-top: #a9cdfb;
-	--color-scene-morning-sky-bottom: #f5e6d3;
-	--color-scene-morning-hill-far: #b5d0a0;
-	--color-scene-morning-hill-near: #7fae78;
-	--color-scene-morning-landmark: #e07a3f;
-	--color-scene-dusk-sky-top: #f4b8a3;
-	--color-scene-dusk-sky-bottom: #fbe3cf;
-	--color-scene-dusk-hill-far: #e0a68f;
-	--color-scene-dusk-hill-near: #c98a74;
-	--color-scene-dusk-landmark: #7f9be0;
-	--color-scene-mint-sky-top: #b6e3d2;
-	--color-scene-mint-sky-bottom: #eef4df;
-	--color-scene-mint-hill-far: #93c9ae;
-	--color-scene-mint-hill-near: #6fb194;
-	--color-scene-mint-landmark: #e9a23b;
-	--color-scene-lilac-sky-top: #cdc8f3;
-	--color-scene-lilac-sky-bottom: #f4e8ef;
-	--color-scene-lilac-hill-far: #b3abe4;
-	--color-scene-lilac-hill-near: #968ed8;
-	--color-scene-lilac-landmark: #e07a6a;
-	--color-scene-lemon-sky-top: #f3dc86;
-	--color-scene-lemon-sky-bottom: #fbf2d6;
-	--color-scene-lemon-hill-far: #dcc06a;
-	--color-scene-lemon-hill-near: #c4a44e;
-	--color-scene-lemon-landmark: #5fa8c8;
-
 	--font-sans: 'Host Grotesk', ui-sans-serif, system-ui, sans-serif;
 	/* Clippings only (DESIGN.md, Landing page). */
 	--font-news: 'Newsreader', Georgia, serif;
@@ -105,13 +78,11 @@
 	--text-xl: 28px;
 	--text-2xl: 40px;
 	--text-3xl: 44px;
-	--text-amount: 32px;
-	--text-score: 56px;
-	--text-scene: 72px;
 	--text-display: 56px;
 	--text-hero: 80px;
 
 	--radius-panel: 8px;
+	--radius-pill: 999px;
 
 	--ease-quick: cubic-bezier(0.2, 0, 0, 1);
 

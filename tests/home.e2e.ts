@@ -71,7 +71,7 @@ test('Today has the app nav with the three steps, no practice mode and no Soon l
 	page
 }) => {
 	await page.goto('/today');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pick startups');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Would you work here?');
 	const steps = page.getByRole('navigation', { name: 'Steps' }).filter({ visible: true });
 	await expect(steps.locator('a[aria-current="page"]')).toContainText('Pick startups');
 	await expect(steps.getByRole('link', { name: /Track replies/ })).not.toContainText('Soon');
@@ -79,29 +79,48 @@ test('Today has the app nav with the three steps, no practice mode and no Soon l
 	await expect(page.getByText('Soon', { exact: true })).toHaveCount(0);
 });
 
-test('Keep moves on, Undo brings it back, counts follow', async ({ page }) => {
+test('Skip moves on, Undo brings it back, and the nav count always matches the page', async ({
+	page
+}) => {
 	await page.goto('/today');
-	const left = (n: number) => page.getByText(`${n} to check`, { exact: true });
+	const left = (n: number) => page.getByText(`${n} left today`, { exact: true });
+	const pill = page
+		.getByRole('navigation', { name: 'Steps' })
+		.filter({ visible: true })
+		.getByRole('link', { name: /Pick startups/ });
 	await expect(left(5)).toBeVisible();
+	await expect(pill).toContainText('5');
 	const first = await page.locator('#focus-name').innerText();
 
-	await page.getByRole('button', { name: /^Keep/ }).click();
+	await page.getByRole('button', { name: /^Skip/ }).click();
 	await expect(left(4)).toBeVisible();
+	await expect(pill).toContainText('4');
 	await expect(page.locator('#focus-name')).not.toHaveText(first);
-	await expect(page.locator('aside').getByRole('link', { name: 'Choose a person' })).toBeVisible();
+	await expect(page.locator('aside').getByText('Skipped today')).toBeVisible();
 
 	await page.keyboard.press('u');
 	await expect(left(5)).toBeVisible();
+	await expect(pill).toContainText('5');
 	await expect(page.locator('#focus-name')).toHaveText(first);
 	await expect(page.locator('#focus-name')).toBeFocused();
 });
 
-test('shortcuts decide every startup, then the empty state shows', async ({ page }) => {
+test('the S shortcut skips every startup, then the empty state shows one next step', async ({
+	page
+}) => {
 	await page.goto('/today');
 	await page.locator('#focus-name').waitFor();
-	for (const k of ['k', 's', 'k', 'k', 's']) await page.keyboard.press(k);
+	for (let i = 0; i < 5; i++) await page.keyboard.press('s');
 	await expect(page.getByText('All checked for today.', { exact: true })).toBeVisible();
-	await expect(page.getByText('3 kept, 2 skipped.', { exact: false })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Keep/ })).toHaveCount(0);
+});
+
+test('the K shortcut keeps the startup on the desk and opens its page', async ({ page }) => {
+	await page.goto('/today');
+	const name = (await page.locator('#focus-name').innerText()).split(' raises')[0];
+	await page.keyboard.press('k');
+	await expect(page).toHaveURL(/\/startups\/\d+$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Write to ${name}`);
 });
 
 test('state previews are ignored outside development', async ({ page }) => {

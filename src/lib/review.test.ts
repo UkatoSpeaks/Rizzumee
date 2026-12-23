@@ -13,7 +13,10 @@ import {
 	renameWorking,
 	restoreOpening,
 	startWorking,
-	templateFor
+	switchWorking,
+	templateFor,
+	toAfterReveal,
+	contactStep
 } from './review.js';
 import type { Draft } from '#lib/types/index.js';
 
@@ -196,5 +199,92 @@ describe('opening versions', () => {
 		const next = applyRewrite(w, draft.versions[1].opening);
 		expect(next.opening).toBe(draft.versions[1].opening);
 		expect(restoreOpening(next).opening).toBe('My own words.');
+	});
+});
+
+describe('role and useful point in the email', () => {
+	const own = {
+		subject: '{role} for {company}',
+		body: "Hi {first_name},\n\n{opening}\n\nI'd like to join {company} as: {role}.\n\nHow I can be useful:\n- {useful_point}\n- I test on held-out data.\n\nBest,\nAnurag"
+	};
+
+	it('fills the chosen role and point, and keeps them when the name changes', () => {
+		const d: Draft = {
+			...verified,
+			role: 'Backend Engineer Intern',
+			usefulPoint: 'Your API needs X.'
+		};
+		const w = startWorking(d, own);
+		expect(w.rest).toContain(`as: Backend Engineer Intern.`);
+		expect(w.rest).toContain('- Your API needs X.\n- I test');
+		const renamed = renameWorking(
+			{ ...w, subject: `Backend Engineer Intern for ${d.company}` },
+			d,
+			own,
+			'Maya Rao'
+		);
+		expect(renamed.subject).toBe(`Backend Engineer Intern for ${d.company}`);
+		expect(renamed.rest).toContain('- Your API needs X.');
+	});
+
+	it('drops the bullet line when there is no point', () => {
+		const w = startWorking({ ...verified, usefulPoint: '' }, own);
+		expect(w.rest).toContain('How I can be useful:\n- I test on held-out data.');
+		expect(fullBody(w)).not.toContain('{useful_point}');
+	});
+});
+
+describe('Contact section', () => {
+	it('fills an empty To with the revealed address, and asks before replacing a typed one', () => {
+		expect(toAfterReveal('', 'rhea@brightfold.ai')).toBe('fill');
+		expect(toAfterReveal('  ', 'rhea@brightfold.ai')).toBe('fill');
+		expect(toAfterReveal('Rhea@Brightfold.ai ', 'rhea@brightfold.ai')).toBe('same');
+		expect(toAfterReveal('my.guess@brightfold.ai', 'rhea@brightfold.ai')).toBe('ask');
+	});
+
+	it('switching person refills name, greeting and To, and clears the ticks', () => {
+		const d = verified;
+		const w = { ...startWorking(d, tpl), unverifiedOk: true, secondOk: true };
+		const next = switchWorking(w, d, tpl, { name: 'Arjun Nair', email: null });
+		expect(next.name).toBe('Arjun Nair');
+		expect(next.greeting).toContain('Arjun');
+		expect(next.to).toBe('');
+		expect(next.unverifiedOk).toBe(false);
+		expect(next.secondOk).toBe(false);
+		// The AI opening is about the company, so it stays.
+		expect(next.opening).toBe(w.opening);
+		expect(switchWorking(w, d, tpl, { name: 'Arjun Nair', email: 'arjun@x.ai' }).to).toBe(
+			'arjun@x.ai'
+		);
+	});
+
+	it('switching keeps a greeting the user rewrote', () => {
+		const w = { ...startWorking(verified, tpl), greeting: 'Dear team,' };
+		expect(switchWorking(w, verified, tpl, { name: 'Arjun Nair', email: null }).greeting).toBe(
+			'Dear team,'
+		);
+	});
+
+	it('asks for the website first, then shows the reveal state of the person', () => {
+		const withSite = { startup: { ...verified.startup, domain: 'brightfold.ai' } };
+		const noSite = { startup: { ...verified.startup, domain: null } };
+		const p = (
+			revealStatus: 'hidden' | 'searching' | 'found' | 'not_found',
+			email: string | null = null
+		) => ({
+			revealStatus,
+			email
+		});
+		expect(contactStep(noSite, p('hidden'))).toBe('website');
+		expect(contactStep(withSite, p('hidden'))).toBe('get');
+		expect(contactStep(withSite, p('searching'))).toBe('searching');
+		expect(contactStep(withSite, p('not_found'))).toBe('not_found');
+		expect(contactStep(withSite, p('found', 'a@b.ai'))).toBe('found');
+		expect(contactStep(withSite, null)).toBe('get');
+	});
+
+	it('an empty To needs no "not verified" tick yet, only an address', () => {
+		const w = { ...startWorking(unverified, tpl), to: '' };
+		expect(sendBlock(w, unverified, 5, 10)).toBe('Add a valid email address in To.');
 	});
 });

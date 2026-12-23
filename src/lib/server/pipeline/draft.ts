@@ -9,7 +9,7 @@ import { openableFacts } from '#lib/server/research/facts.js';
 import { isFounderRole } from '#lib/server/research/run.js';
 import { normalizeDomain, parsePublicUrl } from '#lib/server/research/safe-url.js';
 import { addPeople } from '#lib/server/db/queries.js';
-import { fill, firstName } from '#lib/template.js';
+import { DEFAULT_ROLE, fill, firstName } from '#lib/template.js';
 
 export class PipelineError extends Error {}
 
@@ -178,7 +178,8 @@ export async function writeDraft(
 				channel === 'email'
 					? fill(settings.subjectTemplate, {
 							firstName: firstName(contact.name),
-							company: startup.name
+							company: startup.name,
+							role: startup.pitchRole ?? DEFAULT_ROLE
 						})
 					: '',
 			...savedVersions(result.data.versions),
@@ -292,4 +293,61 @@ export async function setEmailByHand(contactId: number, email: string): Promise<
 		.where(and(eq(contacts.id, contactId), ne(contacts.revealStatus, 'searching')))
 		.returning({ id: contacts.id });
 	if (done.length === 0) throw new PipelineError('A search for this person is still running.');
+}
+
+async function loadDraft(emailId: number) {
+	const [row] = await db
+		.select({ email: emails, contact: contacts })
+		.from(emails)
+		.innerJoin(contacts, eq(emails.contactId, contacts.id))
+		.where(eq(emails.id, emailId));
+	if (!row || row.email.status !== 'draft') throw new PipelineError('Only a draft can be changed.');
+	return row;
+}
+
+/**
+ * "Switch person" on Check emails: the draft moves to another person at the same company, so
+ * "Yes, sent" records it against the right person and never renames the first one.
+ */
+export async function switchDraftPerson(emailId: number, contactId: number): Promise<void> {
+	const { email, contact } = await loadDraft(emailId);
+	if (email.type !== 'first') throw new PipelineError('A follow-up goes to the same person.');
+	if (contactId === contact.id) return;
+	const [next] = await db
+		.select({ id: contacts.id, name: contacts.name })
+		.from(contacts)
+		.where(and(eq(contacts.id, contactId), eq(contacts.startupId, contact.startupId)));
+	if (!next) throw new PipelineError('That person is not saved for this startup.');
+	const [taken] = await db
+		.select({ status: emails.status })
+		.from(emails)
+		.where(and(eq(emails.contactId, contactId), eq(emails.type, 'first')));
+	if (taken)
+		throw new PipelineError(
+			taken.status === 'draft'
+				? `There is already a draft for ${next.name}. Open it from the list.`
+				: `You already wrote to ${next.name}.`
+		);
+	await db.transaction(async (tx) => {
+		const moved = await tx
+			.update(emails)
+			// The address typed for the first person is not theirs: To refills from the new person.
+			.set({ contactId, toAddress: null })
+			.where(and(eq(emails.id, emailId), eq(emails.status, 'draft')))
+			.returning({ id: emails.id });
+		if (moved.length === 0) throw new PipelineError('Only a draft can be changed.');
+		await tx
+			.update(startups)
+			.set({ chosenContactId: contactId })
+			.where(eq(startups.id, contact.startupId));
+	});
+}
+
+/** "Write a LinkedIn message" when no email was found: the same opening, as a LinkedIn note. */
+export async function draftToLinkedin(emailId: number): Promise<void> {
+	await loadDraft(emailId);
+	await db
+		.update(emails)
+		.set({ channel: 'linkedin', subject: '', toAddress: null })
+		.where(and(eq(emails.id, emailId), eq(emails.status, 'draft')));
 }

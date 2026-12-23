@@ -10,7 +10,12 @@ import {
 	setRejected
 } from '#lib/server/mail/sent.js';
 import { TRACK_STATUSES } from '#lib/server/mail/status.js';
-import { PipelineError, rewriteOpening } from '#lib/server/pipeline/draft.js';
+import {
+	draftToLinkedin,
+	PipelineError,
+	rewriteOpening,
+	switchDraftPerson
+} from '#lib/server/pipeline/draft.js';
 import type { RequestHandler } from './$types';
 
 const input = z.discriminatedUnion('action', [
@@ -19,7 +24,9 @@ const input = z.discriminatedUnion('action', [
 	z.object({ action: z.literal('unreject') }),
 	z.object({ action: z.literal('rewrite'), current: z.string().max(2000) }),
 	z.object({ action: z.literal('move'), to: z.enum(TRACK_STATUSES) }),
-	z.object({ action: z.literal('follow_up') })
+	z.object({ action: z.literal('follow_up') }),
+	z.object({ action: z.literal('switch_person'), contactId: z.number().int() }),
+	z.object({ action: z.literal('use_linkedin') })
 ]);
 
 export const POST: RequestHandler = async ({ params, request }) => {
@@ -34,6 +41,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		else if (body.action === 'rewrite') return json(await rewriteOpening(id, body.current));
 		else if (body.action === 'move') await moveCard(id, body.to);
 		else if (body.action === 'follow_up') return json({ id: await createFollowUp(id) });
+		else if (body.action === 'switch_person') await switchDraftPerson(id, body.contactId);
+		else if (body.action === 'use_linkedin') await draftToLinkedin(id);
 		else await setRejected(id, body.action === 'reject');
 		return json({ ok: true });
 	} catch (e) {

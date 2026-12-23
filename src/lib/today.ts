@@ -1,5 +1,5 @@
 // Pure logic behind the Today screen, kept free of Svelte so it is easy to test.
-import type { Decision } from '#lib/types/index.js';
+import type { Decision, ScoreReason } from '#lib/types/index.js';
 
 export type TodayAction = 'keep' | 'skip' | 'undo' | 'next' | 'prev';
 
@@ -73,12 +73,50 @@ export function tally(decisions: Readonly<Record<string, Decision>>) {
 	};
 }
 
-export const SCENES = ['morning', 'dusk', 'mint', 'lilac', 'lemon'] as const;
-export type Scene = (typeof SCENES)[number];
+export type Match = 'good' | 'maybe' | 'not';
 
-/** A stable scene per startup id, so its panel and list swatch always match. */
-export function sceneFor(id: string): Scene {
-	let h = 0;
-	for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-	return SCENES[h % SCENES.length];
+/**
+ * The stamp on a clipping, from known reasons only: unknowns count for nothing, so missing
+ * information can never raise the match (the number score gives unknowns half points, for sorting).
+ */
+export function matchOf(reasons: readonly ScoreReason[]): Match {
+	const fits = reasons.filter((r) => r.fits === true).length;
+	const misses = reasons.filter((r) => r.fits === false).length;
+	if (misses >= 2 || misses > fits) return 'not';
+	if (fits >= 3 && misses === 0) return 'good';
+	return 'maybe';
+}
+
+export const MATCH_LABEL: Record<Match, string> = {
+	good: 'Good match',
+	maybe: 'Maybe',
+	not: 'Not your area'
+};
+
+/** "Series A" stays as written; "Seed" reads "seed round". */
+const roundPhrase = (round: string) =>
+	/series/i.test(round) ? round : `${round.toLowerCase()} round`;
+
+/** A news headline: "{company} raises {amount} {round}". `marked` is the highlighted part. */
+export function headlineOf(s: { name: string; round: string | null; amount: string | null }): {
+	lead: string;
+	marked: string;
+} {
+	const round = s.round ? roundPhrase(s.round) : null;
+	if (s.amount && round) return { lead: `${s.name} raises`, marked: `${s.amount} ${round}` };
+	if (s.amount) return { lead: `${s.name} raises`, marked: s.amount };
+	if (round) return { lead: `${s.name} raises a`, marked: round };
+	return { lead: `${s.name} raises`, marked: 'new funding' };
+}
+
+/** Reasons in plain words for the screen: what fits, what is unknown, what does not. */
+export function reasonsOf(reasons: readonly ScoreReason[]) {
+	const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+	return {
+		fits: reasons.filter((r) => r.fits === true).map((r) => r.text),
+		unknown: reasons
+			.filter((r) => r.fits === null)
+			.map((r) => lower(r.text.replace(/^Unknown:\s*/, ''))),
+		misses: reasons.filter((r) => r.fits === false).map((r) => r.text)
+	};
 }

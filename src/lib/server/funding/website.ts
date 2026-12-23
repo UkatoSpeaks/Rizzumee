@@ -4,7 +4,7 @@ import { htmlToText } from '#lib/server/research/extract.js';
 import { nameKey, pickWebsite } from './match';
 
 export const MAX_GUESSES = 8;
-const TLDS = ['com', 'ai', 'in', 'io', 'co', 'tech'];
+const TLDS = ['com', 'ai', 'in', 'io', 'co', 'tech', 'co.in'];
 
 export interface WebsiteInput {
 	name: string;
@@ -28,7 +28,7 @@ export type WebsiteResult =
 	| { kind: 'guess'; domain: string; title: string; url: string }
 	| { kind: 'none'; tried: number };
 
-/** Likely addresses from the name, at most 8: "Green Aero" -> greenaero.com, .ai, ... green-aero.com. */
+/** Likely addresses from the name, at most 8: "Green Aero" -> greenaero.com, .ai, ... .co.in, green-aero.com. */
 export function guessDomains(name: string): string[] {
 	const words = name
 		.normalize('NFD')
@@ -43,7 +43,9 @@ export function guessDomains(name: string): string[] {
 	// "Acme Labs" -> acme.com too, since sites often drop the suffix.
 	if (key && key !== joined) out.push(`${key}.com`, `${key}.ai`);
 	if (words.length > 1) out.push(`${words.join('-')}.com`);
-	return [...new Set(out)].filter((d) => /^[a-z0-9-]+\.[a-z]+$/.test(d)).slice(0, MAX_GUESSES);
+	return [...new Set(out)]
+		.filter((d) => /^[a-z0-9-]+\.(co\.in|[a-z]+)$/.test(d))
+		.slice(0, MAX_GUESSES);
 }
 
 const PARKED =

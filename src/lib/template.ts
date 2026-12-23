@@ -1,6 +1,9 @@
 // The user's email template. The body is used exactly as saved: only the placeholders are filled.
 
-export const PLACEHOLDERS = ['first_name', 'company', 'opening'] as const;
+export const PLACEHOLDERS = ['first_name', 'company', 'opening', 'role', 'useful_point'] as const;
+
+/** Always offered first on the startup page, and used when no role was chosen. */
+export const DEFAULT_ROLE = 'AI Engineer Intern';
 
 export const DEFAULT_SUBJECT = 'Internship at {company}';
 export const DEFAULT_BODY =
@@ -10,18 +13,26 @@ export interface TemplateVars {
 	firstName: string;
 	company: string;
 	opening?: string;
+	role?: string;
+	usefulPoint?: string;
 }
 
 export function firstName(fullName: string): string {
 	return fullName.trim().split(/\s+/)[0] ?? '';
 }
 
-/** Fills {first_name} and {company}; {opening} too when given. */
+/**
+ * Fills {first_name}, {company} and {role}; {opening} too when given. A line holding
+ * {useful_point} goes whole when there is no point, so no empty bullet is left behind.
+ */
 export function fill(template: string, v: TemplateVars): string {
+	const point = v.usefulPoint?.trim() ?? '';
 	// Function replacers: a "$&" or "$$" in a name or opening would otherwise be read as a pattern.
-	let out = template
+	let out = (point ? template : template.replace(/^.*\{useful_point\}.*(\r?\n|$)/gm, ''))
+		.replaceAll('{useful_point}', () => point)
 		.replaceAll('{first_name}', () => v.firstName)
-		.replaceAll('{company}', () => v.company);
+		.replaceAll('{company}', () => v.company)
+		.replaceAll('{role}', () => v.role?.trim() || DEFAULT_ROLE);
 	const opening = v.opening;
 	if (opening !== undefined) out = out.replaceAll('{opening}', () => opening);
 	return out;
@@ -37,7 +48,9 @@ export function templateProblems(subject: string, body: string): string[] {
 		.map((m) => m[1])
 		.filter((p) => !(PLACEHOLDERS as readonly string[]).includes(p));
 	for (const p of new Set(unknown))
-		problems.push(`{${p}} is not a placeholder. Use {first_name}, {company} or {opening}.`);
+		problems.push(
+			`{${p}} is not a placeholder. Use {first_name}, {company}, {role}, {useful_point} or {opening}.`
+		);
 	return problems;
 }
 

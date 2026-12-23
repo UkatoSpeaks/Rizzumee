@@ -40,6 +40,7 @@ describe('guessDomains', () => {
 			'greenaero.co',
 			'greenaero.tech'
 		]);
+		expect(g).toContain('greenaero.co.in');
 		expect(g).toContain('green-aero.com');
 		expect(guessDomains('Acme Labs Technologies Pvt Ltd').length).toBeLessThanOrEqual(MAX_GUESSES);
 		expect(guessDomains('Acme Labs')).toContain('acme.com');

@@ -2,10 +2,13 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Mark from './Mark.svelte';
+	import { useNavCount } from '#lib/nav-count.svelte.js';
 
 	// Counts come from the layout load; null when the database is down.
 	const nav = $derived(page.data.nav ?? null);
 	const sendsLeft = $derived(nav?.sendsLeft ?? 0);
+	// Pick startups publishes its own count, so the pill never lags behind the page.
+	const pageCount = useNavCount();
 
 	// The workflow, in the order the owner works through it. A count shows only when something waits.
 	const steps = $derived([
@@ -13,7 +16,7 @@
 			n: 1,
 			href: resolve('/today'),
 			label: 'Pick startups',
-			count: nav?.toCheck ?? 0
+			count: pageCount?.toCheck ?? nav?.toCheck ?? 0
 		},
 		{
 			n: 2,
@@ -83,7 +86,7 @@
 {/snippet}
 
 <header class="border-b">
-	<div class="relative mx-auto flex h-14 w-full max-w-app items-center gap-6 border-x px-4 lg:px-8">
+	<div class="relative mx-auto flex h-14 w-full max-w-app items-center gap-6 px-4 lg:px-8">
 		<a href={resolve('/')} class="flex shrink-0 items-center gap-2 text-lg font-medium">
 			<Mark />
 			<span>Rizzume</span>
@@ -136,9 +139,6 @@
 				</nav>
 			</details>
 		</div>
-
-		<span class="grid-dot top-full left-0 max-[81.25rem]:hidden" aria-hidden="true"></span>
-		<span class="grid-dot top-full left-full max-[81.25rem]:hidden" aria-hidden="true"></span>
 	</div>
 </header>
 

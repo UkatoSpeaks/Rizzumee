@@ -90,9 +90,9 @@ test('rewriting an edited opening asks first, and a failed rewrite keeps my word
 
 test('drafts list marks addresses that are not verified', async ({ page }) => {
 	await page.goto('/review');
-	const otterbase = page.getByRole('button', { name: /Otterbase/ });
-	await expect(otterbase).toContainText('Not verified');
-	await expect(page.getByRole('button', { name: /Brightfold/ })).not.toContainText('Not verified');
+	const list = page.getByRole('complementary', { name: 'Drafts waiting' });
+	await expect(list.getByRole('button', { name: /Otterbase/ })).toContainText('Not verified');
+	await expect(list.getByRole('button', { name: /Brightfold/ })).not.toContainText('Not verified');
 });
 
 test('body edits stay in that email, never the template', async ({ page }) => {
@@ -129,4 +129,41 @@ test('at 1024px the sources fold into a Show sources button', async ({ page }) =
 	await expect(sources).toBeHidden();
 	await page.getByRole('button', { name: 'Show sources' }).click();
 	await expect(sources).toBeVisible();
+});
+
+test('switching person refills name, greeting and To, and Get email asks no real finder', async ({
+	page
+}) => {
+	await page.goto('/review');
+	const contact = page.getByRole('region', { name: 'Contact Brightfold' });
+	await expect(contact.getByText('rhea.castellan@example.com')).toBeVisible();
+	await expect(contact.getByRole('button', { name: /Copy email/ })).toBeVisible();
+
+	await contact.getByRole('button', { name: 'Write to someone else at Brightfold' }).click();
+	await contact.getByRole('button', { name: /Arjun Nair/ }).click();
+	await expect(title(page)).toHaveText('Arjun Nair, Co-founder and CEO at Brightfold');
+	await expect(page.getByLabel('To', { exact: true })).toHaveValue('');
+	await expect(page.getByLabel('Greeting')).toHaveValue(/Arjun/);
+	// On the email and in the drafts list.
+	await expect(page.getByText('No email yet', { exact: true })).toHaveCount(2);
+	await expect(page.getByLabel('I know this address is not verified')).toHaveCount(0);
+
+	// The tests run with every finder key empty, so the search stops with a reason and costs nothing.
+	await contact.getByRole('button', { name: 'Get founder’s email' }).click();
+	// A second person at the same company: it asks before anything can cost credits.
+	await expect(contact.getByText(/You already revealed Rhea Castellan/)).toBeVisible();
+	await contact.getByRole('button', { name: 'Get it anyway' }).click();
+	await expect(contact.getByText(/not connected/).first()).toBeVisible();
+
+	// The switch is saved on the server, so a reload still shows Arjun.
+	await page.reload();
+	await expect(title(page)).toHaveText('Arjun Nair, Co-founder and CEO at Brightfold');
+});
+
+test('the copy buttons sit behind one Copy parts link', async ({ page }) => {
+	await page.goto('/review');
+	await expect(page.getByRole('button', { name: 'Copy subject' })).toBeHidden();
+	await page.getByText('Copy parts', { exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Copy subject' })).toBeVisible();
+	await expect(page.getByText('Written by AI, check this part')).toBeVisible();
 });
