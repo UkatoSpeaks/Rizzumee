@@ -30,3 +30,6 @@ test-results
 
 # Impeccable tool cache
 .impeccable/
+
+# Private files: resume and other uploads
+/data/

@@ -40,5 +40,10 @@ export default defineConfig(
 		// Override or add rule settings here, such as:
 		// 'svelte/button-has-type': 'error'
 		rules: {}
+	},
+	{
+		// Test fakes implement async interfaces without awaiting anything.
+		files: ['**/*.test.ts'],
+		rules: { '@typescript-eslint/require-await': 'off' }
 	}
 );
