@@ -159,8 +159,8 @@ describe('opening rules', () => {
 		expect(openingProblems('Acme reads invoices. I like it \u{1F680}.')).toContain('uses an emoji');
 		expect(openingProblems('Just one sentence here.')).toContain('must be exactly 2 sentences');
 		expect(openingProblems('One. Two. Three.')).toContain('must be exactly 2 sentences');
-		const long = `Acme checks forms. ${'word '.repeat(44)}end.`;
-		expect(openingProblems(long)).toContain('is 48 words, at most 45');
+		const long = `Acme checks forms. ${'word '.repeat(49)}end.`;
+		expect(openingProblems(long)).toContain('is 53 words, at most 50');
 	});
 
 	it('rejects "I saw that", "I also read" and saying student or internship', () => {
@@ -196,19 +196,111 @@ describe('opening rules', () => {
 		).toEqual([]);
 	});
 
-	it('needs exactly one known fact whose words are in the opening', () => {
-		const s = openingSchema({ ...ctx, factIds: [7, 8] });
-		const opening = 'Acme checks customs forms for small exporters. I built Kavach to spot scams.';
-		const ok = { factId: 7, words: 'checks customs forms for small exporters' };
-		expect(s.safeParse({ opening, uses: [ok] }).success).toBe(true);
-		expect(s.safeParse({ opening, uses: [{ factId: 7, words: 'raised $10M' }] }).success).toBe(
-			false
+	it('rejects praise instead of the problem', () => {
+		for (const praise of [
+			'Pricing claims by PIN code is a great approach',
+			'Your claims engine is impressive',
+			'I love what Acme does with claims',
+			'Automatic claims are exciting',
+			'Automatic claims are interesting'
+		])
+			expect(openingProblems(`${praise}. I built Kavach to spot scams.`, ctx)).not.toEqual([]);
+	});
+
+	it('needs sentence 2 to connect through the skills summary or say why it interests the sender', () => {
+		const first = 'Checking customs forms by hand is slow when every exporter files differently.';
+		const why =
+			'sentence 2 must name one real thing from the skills summary, or say why the problem interests the sender';
+		expect(openingProblems(`${first} I would enjoy helping your team with it.`, ctx)).toContain(
+			why
 		);
-		expect(s.safeParse({ opening, uses: [{ factId: 99, words: 'Acme' }] }).success).toBe(false);
-		expect(s.safeParse({ opening, uses: [] }).success).toBe(false);
 		expect(
-			s.safeParse({ opening, uses: [ok, { factId: 8, words: 'small exporters' }] }).success
+			openingProblems(`${first} Kavach checks QR codes for scams in a similar way.`, ctx)
+		).toEqual([]);
+		expect(
+			openingProblems(`${first} Forms that vary this much are why the problem interests me.`, ctx)
+		).toEqual([]);
+	});
+
+	it('rejects copying the style example, but not the sender describing their own project', () => {
+		const copied = openingProblems(
+			'Pricing weather cover down to the PIN code is hard for Acme. I built Kavach to spot scams.',
+			ctx
+		);
+		expect(copied).toContain('copies the style example');
+		const own = {
+			...ctx,
+			skills:
+				'Kavach: rules and a trained classifier make the decision, and the LLM only explains it.'
+		};
+		expect(
+			openingProblems(
+				'Checking customs forms by hand is slow for Acme. In Kavach, rules and a trained classifier make the decision.',
+				own
+			)
+		).not.toContain('copies the style example');
+	});
+});
+
+describe('opening versions', () => {
+	const ctx = {
+		company: 'Acme',
+		facts: [
+			{ text: 'Acme checks customs forms with AI.', quote: 'Acme uses AI to check customs forms.' },
+			{ text: 'Acme serves small exporters.', quote: 'Acme serves small exporters.' }
+		],
+		skills: 'Kavach: a live app that checks messages, UPI IDs, QR codes and links for scams.',
+		template: 'Hi {first_name},\n\n{opening}\n\nThanks.'
+	};
+	const s = openingSchema({ ...ctx, factIds: [7, 8] });
+	const v1 = {
+		angle: 'messy forms',
+		opening:
+			'Acme checks customs forms with AI, and every form looks different. Kavach reads messy messages and QR codes too.',
+		uses: [{ factId: 7, words: 'checks customs forms with AI' }]
+	};
+	const v2 = {
+		angle: 'small exporters',
+		opening:
+			'Small exporters cannot afford a customs mistake, so the checks have to be right. Kavach has to be right about scams in the same way.',
+		uses: [{ factId: 8, words: 'Small exporters' }]
+	};
+
+	it('takes exactly 2 versions, each resting on one known fact quoted in it', () => {
+		expect(s.safeParse({ versions: [v1, v2] }).success).toBe(true);
+		expect(s.safeParse({ versions: [v1] }).success).toBe(false);
+		expect(
+			s.safeParse({ versions: [v1, { ...v2, uses: [{ factId: 99, words: 'Small' }] }] }).success
 		).toBe(false);
+		expect(
+			s.safeParse({ versions: [v1, { ...v2, uses: [{ factId: 8, words: 'raised $10M' }] }] })
+				.success
+		).toBe(false);
+		expect(s.safeParse({ versions: [v1, { ...v2, uses: [] }] }).success).toBe(false);
+		const two = [...v2.uses, { factId: 7, words: 'customs mistake' }];
+		expect(s.safeParse({ versions: [v1, { ...v2, uses: two }] }).success).toBe(false);
+	});
+
+	it('needs the 2 versions to open on different angles', () => {
+		const same = {
+			...v2,
+			opening: `${v1.opening.split('. ')[0]}. Kavach checks QR codes for scams.`
+		};
+		const r = s.safeParse({ versions: [v1, same] });
+		expect(r.success).toBe(false);
+		expect(JSON.stringify(r.error?.issues)).toContain('different angles');
+	});
+
+	it('names which version broke a rule', () => {
+		const r = s.safeParse({
+			versions: [v1, { ...v2, opening: `${v2.opening} It is impressive.` }]
+		});
+		expect(r.error?.issues.map((i) => i.message)).toEqual(
+			expect.arrayContaining([
+				'Version 2 uses "impressive"',
+				'Version 2 must be exactly 2 sentences'
+			])
+		);
 	});
 });
 

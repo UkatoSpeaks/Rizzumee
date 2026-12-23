@@ -89,6 +89,14 @@ export interface Draft {
 	/** Which AI wrote the opening ("gemini:..."); absent for sample drafts. */
 	model?: string | null;
 	facts: Fact[];
+	/** The AI's versions to choose from: fact id -> the words resting on it. Empty for sample drafts. */
+	versions?: OpeningVersion[];
+}
+
+export interface OpeningVersion {
+	angle: string;
+	opening: string;
+	factQuotes: Record<string, string>;
 }
 
 export interface Settings {

@@ -174,6 +174,11 @@ export const emails = pgTable('emails', {
 	/** fact id -> the words of the opening that rest on it. */
 	factQuotes: jsonb('fact_quotes').$type<Record<string, string>>().notNull().default({}),
 	openingModel: text('opening_model'),
+	/** The AI's versions of the opening, so the user can pick one on Check emails. */
+	openingVersions: jsonb('opening_versions')
+		.$type<{ angle: string; opening: string; factQuotes: Record<string, string> }[]>()
+		.notNull()
+		.default([]),
 	status: text('status', { enum: EMAIL_STATUSES }).notNull().default('draft'),
 	sentAt: timestamp('sent_at', { withTimezone: true }),
 	repliedAt: timestamp('replied_at', { withTimezone: true }),

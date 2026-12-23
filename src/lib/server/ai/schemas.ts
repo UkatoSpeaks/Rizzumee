@@ -1,6 +1,7 @@
 // Zod checks for every AI answer. The opening checks enforce AGENTS.md 7 "Email writing rules".
 import { z } from 'zod';
 import { FACT_KINDS } from '#lib/server/db/schema.js';
+import { STYLE_EXAMPLE } from './prompts/opening';
 
 const nullableBool = z.boolean().nullable();
 
@@ -48,13 +49,19 @@ const BANNED: [RegExp, string][] = [
 	[/synergy/, 'synergy'],
 	[/i saw that/, 'I saw that'],
 	[/i also read/, 'I also read'],
+	// Praise says nothing about the problem, so it makes the opening generic.
+	[/great approach/, 'great approach'],
+	[/impressive/, 'impressive'],
+	[/love what/, 'love what'],
+	[/exciting/, 'exciting'],
+	[/interesting/, 'interesting'],
 	// The template already says who is writing and why.
 	[/\bstudents?\b/, 'student'],
 	[/\bintern(ship)?s?\b/, 'internship']
 ];
 const EMOJI = /\p{Extended_Pictographic}/u;
 const DASHES = /[\u2013\u2014]|\s--\s/;
-const MAX_WORDS = 45;
+const MAX_WORDS = 50;
 /** Project names the opening may use even when the skills summary is empty (AGENTS.md 7). */
 const OWN_PROJECTS = 'Kavach ApplyAI';
 
@@ -113,6 +120,42 @@ function repeatsTemplate(opening: string, template: string): string[] {
 		.filter((t) => t.split(' ').length >= 4 && said.includes(t));
 }
 
+const STOPWORDS = new Set(
+	'that this with from have what when they their them your about into also just like make made most only than then there these those which while would could should built build used uses using work works'.split(
+		' '
+	)
+);
+const words4 = (s: string) =>
+	plain(s)
+		.split(' ')
+		.filter((w) => w.length >= 4 && !STOPWORDS.has(w));
+
+/**
+ * Sentence 2 must rest on one real thing from the skills summary, or say why the problem
+ * interests the sender. A shared word is the cheapest honest signal of that.
+ */
+function sentence2Connects(opening: string, skills: string): boolean {
+	const second = sentencesOf(opening)[1] ?? '';
+	if (/\binterests? me\b|\bcurious\b/i.test(second)) return true;
+	const known = new Set(words4(`${skills} ${OWN_PROJECTS}`));
+	return words4(second).some((w) => known.has(w));
+}
+
+/**
+ * True when the opening copies a run of 6 words from the style example. A run the skills summary
+ * also says is the sender's own words, so describing a project honestly is never blocked.
+ */
+function copiesExample(opening: string, skills = ''): boolean {
+	const ex = plain(STYLE_EXAMPLE).split(' ');
+	const said = ` ${plain(opening)} `;
+	const own = ` ${plain(skills)} `;
+	for (let i = 0; i + 6 <= ex.length; i++) {
+		const run = ` ${ex.slice(i, i + 6).join(' ')} `;
+		if (said.includes(run) && !own.includes(run)) return true;
+	}
+	return false;
+}
+
 /** Every rule the opening breaks; empty when it follows them all. */
 export function openingProblems(opening: string, ctx?: OpeningContext): string[] {
 	const problems: string[] = [];
@@ -123,9 +166,14 @@ export function openingProblems(opening: string, ctx?: OpeningContext): string[]
 	if (sentencesOf(opening).length !== 2) problems.push('must be exactly 2 sentences');
 	const words = opening.trim().split(/\s+/).length;
 	if (words > MAX_WORDS) problems.push(`is ${words} words, at most ${MAX_WORDS}`);
+	if (copiesExample(opening, ctx?.skills)) problems.push('copies the style example');
 	if (ctx) {
 		for (const t of repeatsTemplate(opening, ctx.template))
 			problems.push(`repeats the template sentence "${t}"`);
+		if (!sentence2Connects(opening, ctx.skills))
+			problems.push(
+				'sentence 2 must name one real thing from the skills summary, or say why the problem interests the sender'
+			);
 		const extra = unsupported(opening, ctx);
 		if (extra.length)
 			problems.push(`says ${extra.join(', ')}, which is not in the facts or the skills summary`);
@@ -134,24 +182,33 @@ export function openingProblems(opening: string, ctx?: OpeningContext): string[]
 }
 
 /** The opening answer, checked against the rules and the facts that were offered. */
+const opening = z.object({
+	angle: z.string().trim().min(1).max(80),
+	opening: z.string().trim().min(1),
+	uses: z.array(z.object({ factId: z.number().int(), words: z.string().trim().min(1) })).max(10)
+});
+export type OpeningVersion = z.infer<typeof opening>;
+
+/** Two openings with different angles, each checked against the rules and the facts offered. */
 export function openingSchema(ctx: OpeningContext & { factIds: readonly number[] }) {
-	return z
-		.object({
-			opening: z.string().trim().min(1),
-			uses: z.array(z.object({ factId: z.number().int(), words: z.string().trim().min(1) })).max(10)
-		})
-		.superRefine((v, issue) => {
+	return z.object({ versions: z.array(opening).length(2) }).superRefine(({ versions }, issue) => {
+		versions.forEach((v, i) => {
+			const name = `Version ${i + 1}`;
 			for (const p of openingProblems(v.opening, ctx))
-				issue.addIssue({ code: 'custom', message: `Opening ${p}` });
+				issue.addIssue({ code: 'custom', message: `${name} ${p}` });
 			if (new Set(v.uses.map((u) => u.factId)).size !== 1)
-				issue.addIssue({ code: 'custom', message: 'Opening must rest on exactly one fact' });
+				issue.addIssue({ code: 'custom', message: `${name} must rest on exactly one fact` });
 			for (const u of v.uses) {
 				if (!ctx.factIds.includes(u.factId))
-					issue.addIssue({ code: 'custom', message: `Uses unknown fact ${u.factId}` });
+					issue.addIssue({ code: 'custom', message: `${name} uses unknown fact ${u.factId}` });
 				if (!v.opening.toLowerCase().includes(u.words.toLowerCase()))
-					issue.addIssue({ code: 'custom', message: 'Quoted words are not in the opening' });
+					issue.addIssue({ code: 'custom', message: `${name} quotes words not in it` });
 			}
 		});
+		const [a, b] = versions.map((v) => plain(sentencesOf(v.opening)[0] ?? ''));
+		if (a !== undefined && a === b)
+			issue.addIssue({ code: 'custom', message: 'The 2 versions need different angles' });
+	});
 }
 
 const quote = z.string().trim().max(800);

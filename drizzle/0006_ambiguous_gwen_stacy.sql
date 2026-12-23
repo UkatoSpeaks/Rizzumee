@@ -1,0 +1,1 @@
+ALTER TABLE "emails" ADD COLUMN "opening_versions" jsonb DEFAULT '[]'::jsonb NOT NULL;

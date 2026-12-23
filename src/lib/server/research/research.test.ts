@@ -9,6 +9,7 @@ import {
 	emailsOnSite,
 	isFounderRole,
 	peopleFrom,
+	personRank,
 	research,
 	type NewStartupRecord,
 	type ResearchDeps,
@@ -518,6 +519,27 @@ describe('people and site emails', () => {
 			['Asha Rao', true, null],
 			['Mira Das', false, 'https://www.linkedin.com/in/mira-das']
 		]);
+	});
+
+	it('lists founders, then a CEO or CTO, then everyone else', () => {
+		const people = peopleFrom(
+			[
+				{ name: 'Mira Das', role: 'Designer' },
+				{ name: 'Ravi Sen', role: 'CTO' },
+				{ name: 'Lata Iyer', role: "Founder's Office" },
+				{ name: 'Asha Rao', role: 'Co-founder' },
+				{ name: 'Om Pal', role: 'Chief Executive Officer' }
+			],
+			[]
+		);
+		expect(people.map((p) => p.name)).toEqual([
+			'Asha Rao',
+			'Ravi Sen',
+			'Om Pal',
+			'Mira Das',
+			'Lata Iyer'
+		]);
+		expect(personRank({ role: 'Chief of Staff', isFounder: false })).toBe(2);
 	});
 
 	it('tags only real founders, not Founder’s Office or Chief of Staff roles', () => {

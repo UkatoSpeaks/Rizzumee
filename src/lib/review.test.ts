@@ -3,6 +3,8 @@ import { drafts } from '#lib/sample-data/index.js';
 import { DEFAULT_BODY, DEFAULT_SUBJECT, followUpTemplate } from '#lib/template.js';
 import {
 	applyRewrite,
+	factsWithQuotes,
+	versionIndex,
 	sendBlock,
 	fullBody,
 	highlightSegments,
@@ -150,5 +152,49 @@ describe('highlightSegments', () => {
 	it('drops a highlight when the quoted words are edited away', () => {
 		const segs = highlightSegments('Hello there.', verified.facts);
 		expect(segs).toEqual([{ text: 'Hello there.', fact: null }]);
+	});
+});
+
+describe('opening versions', () => {
+	const fact = {
+		id: 1,
+		text: 'Acme reads forms.',
+		sourceUrl: 'https://acme.ai',
+		sourceName: 'Home page'
+	};
+	const draft = {
+		facts: [{ ...fact, quote: 'reads forms' }],
+		versions: [
+			{
+				angle: 'forms',
+				opening: 'Acme reads forms. Kavach reads messages.',
+				factQuotes: { '1': 'reads forms' }
+			},
+			{
+				angle: 'speed',
+				opening: 'Forms pile up fast at Acme. Kavach is fast too.',
+				factQuotes: { '1': 'Forms pile up' }
+			}
+		]
+	};
+
+	it('knows which version is in the email, and none once it is edited', () => {
+		expect(versionIndex(draft, ' Forms pile up fast at Acme. Kavach is fast too.')).toBe(1);
+		expect(versionIndex(draft, 'My own words.')).toBe(-1);
+		expect(versionIndex({}, 'Anything.')).toBe(-1);
+	});
+
+	it('highlights the words of the version now in the email', () => {
+		expect(factsWithQuotes(draft, draft.versions[1].opening)[0].quote).toBe('Forms pile up');
+		expect(factsWithQuotes(draft, draft.versions[0].opening)[0].quote).toBe('reads forms');
+		expect(factsWithQuotes(draft, 'My own words.')[0].quote).toBe('reads forms');
+	});
+
+	it('choosing a version over an edited opening keeps the edit for Restore', () => {
+		const w = { ...startWorking(verified, tpl), opening: 'My own words.' };
+		expect(openingEdited(w)).toBe(true);
+		const next = applyRewrite(w, draft.versions[1].opening);
+		expect(next.opening).toBe(draft.versions[1].opening);
+		expect(restoreOpening(next).opening).toBe('My own words.');
 	});
 });

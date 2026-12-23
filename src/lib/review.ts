@@ -154,3 +154,21 @@ export function highlightSegments(opening: string, facts: readonly Fact[]): Segm
 	if (pos < opening.length) out.push({ text: opening.slice(pos), fact: null });
 	return out;
 }
+
+/**
+ * The draft's facts with the quote of whichever AI version the opening now holds, so switching
+ * versions keeps the right words highlighted.
+ */
+export function factsWithQuotes(draft: Pick<Draft, 'facts' | 'versions'>, opening: string): Fact[] {
+	const lower = opening.toLowerCase();
+	return draft.facts.map((f) => {
+		const quotes = [f.quote, ...(draft.versions ?? []).map((v) => v.factQuotes[String(f.id)])];
+		const hit = quotes.find((q) => q && lower.includes(q.toLowerCase()));
+		return hit && hit !== f.quote ? { ...f, quote: hit } : f;
+	});
+}
+
+/** Which AI version the opening is right now, or -1 once the user has edited it. */
+export function versionIndex(draft: Pick<Draft, 'versions'>, opening: string): number {
+	return (draft.versions ?? []).findIndex((v) => v.opening.trim() === opening.trim());
+}

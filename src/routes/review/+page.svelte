@@ -12,6 +12,8 @@
 	import OpeningField from '#lib/components/review/OpeningField.svelte';
 	import {
 		applyRewrite,
+		factsWithQuotes,
+		versionIndex,
 		fullBody,
 		needsTick,
 		openingEdited,
@@ -88,6 +90,9 @@
 		selected && w ? selected.contact.verified && w.to.trim() === selected.contact.email : false
 	);
 
+	const facts = $derived(selected && w ? factsWithQuotes(selected, w.opening) : []);
+	const versions = $derived(selected?.versions ?? []);
+	const chosen = $derived(selected && w ? versionIndex(selected, w.opening) : -1);
 	let activeFact = $state<number | null>(null);
 	let openingRef = $state<HTMLTextAreaElement | null>(null);
 	let busy = $state<'rewrite' | 'sent' | null>(null);
@@ -96,6 +101,7 @@
 
 	type Notice =
 		| { kind: 'confirm-rewrite' }
+		| { kind: 'confirm-version'; index: number }
 		| { kind: 'rewritten'; note: string | null }
 		| { kind: 'rejected'; name: string }
 		| { kind: 'logged'; name: string }
@@ -145,7 +151,7 @@
 	}
 
 	function findFact(i: number) {
-		const quote = selected?.facts[i]?.quote;
+		const quote = facts[i]?.quote;
 		if (!quote || !w || !openingRef) return;
 		const at = w.opening.toLowerCase().indexOf(quote.toLowerCase());
 		if (at < 0) return;
@@ -186,6 +192,21 @@
 		} finally {
 			busy = null;
 		}
+	}
+
+	/** Swaps in one of the AI's versions. Words the user typed are only replaced after asking. */
+	function chooseVersion(index: number, force = false) {
+		const v = versions[index];
+		if (!selected || !w || !v) return;
+		if (!force && chosen === -1 && openingEdited(w)) {
+			notice = { kind: 'confirm-version', index };
+			announcement = `You edited this opening. Use version ${index + 1} anyway?`;
+			return;
+		}
+		working[selected.id] = applyRewrite(w, v.opening);
+		notice = null;
+		activeFact = null;
+		announcement = `Version ${index + 1} is in the email.`;
 	}
 
 	function restore() {
@@ -503,11 +524,26 @@
 											<p id="f-opening-hint" class="sr-only">
 												Highlighted words come from a saved fact.
 											</p>
+											{#if versions.length > 1}
+												<div class="versions" role="group" aria-label="Choose an opening">
+													{#each versions as v, i (i)}
+														<Button
+															size="sm"
+															variant="outline"
+															class={chosen === i ? 'pressed' : ''}
+															aria-pressed={chosen === i}
+															onclick={() => chooseVersion(i)}
+														>
+															<span>Version {i + 1}<span class="angle">: {v.angle}</span></span>
+														</Button>
+													{/each}
+												</div>
+											{/if}
 											<OpeningField
 												id="f-opening"
 												label="Opening, written by AI"
 												describedby="f-opening-note f-opening-hint"
-												facts={selected.facts}
+												{facts}
 												{activeFact}
 												onhoverfact={(f: number | null) => (activeFact = f)}
 												bind:value={working[selected.id].opening}
@@ -572,6 +608,21 @@
 										<span>You edited this opening. A rewrite replaces your words.</span>
 										<Button variant="outline" size="sm" onclick={() => void rewrite(true)}>
 											Rewrite anyway
+										</Button>
+										<Button variant="quiet" size="sm" onclick={() => (notice = null)}>
+											Keep mine
+										</Button>
+									{:else if notice.kind === 'confirm-version'}
+										<span>
+											You edited this opening. Version {notice.index + 1} replaces your words.
+										</span>
+										<Button
+											variant="outline"
+											size="sm"
+											onclick={() =>
+												notice?.kind === 'confirm-version' && chooseVersion(notice.index, true)}
+										>
+											Use version {notice.index + 1}
 										</Button>
 										<Button variant="quiet" size="sm" onclick={() => (notice = null)}>
 											Keep mine
@@ -749,7 +800,12 @@
 					class="border-t lg:border-t-0 lg:border-l {sourcesOpen ? '' : 'hidden'} xl:block"
 					aria-label="Where this came from"
 				>
-					<DraftSource draft={selected} opening={w.opening} bind:activeFact onfind={findFact} />
+					<DraftSource
+						draft={{ ...selected, facts }}
+						opening={w.opening}
+						bind:activeFact
+						onfind={findFact}
+					/>
 				</aside>
 			{/if}
 		</div>
@@ -847,6 +903,22 @@
 		}
 		.ai::before {
 			left: -16px;
+		}
+	}
+	.versions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: 8px;
+	}
+	.versions :global(.pressed) {
+		background: var(--color-periwinkle);
+		border-color: var(--color-ink);
+	}
+	/* The angle is a hint; on a phone the buttons stay short. */
+	@media (max-width: 39.99rem) {
+		.angle {
+			display: none;
 		}
 	}
 	.review-stamp {

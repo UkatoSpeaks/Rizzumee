@@ -93,7 +93,13 @@ export function isFounderRole(role: string): boolean {
 	return /founder/i.test(role.replace(NOT_FOUNDER, ' '));
 }
 
-/** Everyone named on the pages, founders first, with LinkedIn links taken only from those pages. */
+/** List order: founders, then a CEO or CTO, then everyone else. */
+export function personRank(p: { role: string; isFounder: boolean }): number {
+	if (p.isFounder) return 0;
+	return /\b(ceo|cto)\b|chief (executive|technology) officer/i.test(p.role) ? 1 : 2;
+}
+
+/** Everyone named on the pages, in personRank order, with LinkedIn links taken only from those pages. */
 export function peopleFrom(
 	people: { name: string; role: string }[],
 	links: readonly string[]
@@ -107,7 +113,7 @@ export function peopleFrom(
 			linkedinUrl: personLinkedin(p.name, links),
 			isFounder: isFounderRole(p.role)
 		}))
-		.sort((a, b) => Number(b.isFounder) - Number(a.isFounder));
+		.sort((a, b) => personRank(a) - personRank(b));
 }
 
 /** Work addresses printed on the site: mailto links and plain text, on the startup's domain only. */

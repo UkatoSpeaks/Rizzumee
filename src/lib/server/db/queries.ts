@@ -15,7 +15,7 @@ import { kolkataDayStart, sendsLeftFrom } from '#lib/server/mail/limit.js';
 import { othersContacted, sentToday } from '#lib/server/mail/sent.js';
 import { followUpDue, TRACK_STATUSES } from '#lib/server/mail/status.js';
 import { linkedinSearch } from '#lib/server/funding/match.js';
-import type { NewStartupRecord } from '#lib/server/research/run.js';
+import { personRank, type NewStartupRecord } from '#lib/server/research/run.js';
 import { calculateScore } from '#lib/server/pipeline/score.js';
 import { db } from './index';
 import { contacts, emails, facts, settings, startups } from './schema';
@@ -116,18 +116,16 @@ const VERIFIED_LABEL = {
 	unknown: 'unverified'
 } as const;
 
-/** Everything the startup page shows. People: founders first, then the team, then those added by hand. */
+/** Everything the startup page shows. People: founders, then CEO or CTO, then everyone else. */
 export async function startupPage(id: number): Promise<StartupDetail | null> {
 	const [row] = await db.select().from(startups).where(eq(startups.id, id));
 	if (!row) return null;
-	const [factRows, people] = await Promise.all([
+	const [factRows, unordered] = await Promise.all([
 		db.select().from(facts).where(eq(facts.startupId, id)).orderBy(asc(facts.id)),
-		db
-			.select()
-			.from(contacts)
-			.where(eq(contacts.startupId, id))
-			.orderBy(desc(contacts.isFounder), asc(contacts.id))
+		db.select().from(contacts).where(eq(contacts.startupId, id)).orderBy(asc(contacts.id))
 	]);
+	// Stable sort: within a rank, people keep the order they were saved in.
+	const people = unordered.sort((a, b) => personRank(a) - personRank(b));
 	const drafts = people.length
 		? await db
 				.select({ contactId: emails.contactId, status: emails.status, channel: emails.channel })
@@ -338,6 +336,7 @@ export async function draftsWaiting(): Promise<Draft[]> {
 			subject: email.subject,
 			opening: email.opening,
 			model: email.openingModel,
+			versions: email.openingVersions,
 			facts: factRows
 				.filter((f) => f.startupId === startup.id)
 				.map((f): Fact => ({

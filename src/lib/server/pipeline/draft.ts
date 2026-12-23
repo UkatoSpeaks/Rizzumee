@@ -4,6 +4,7 @@ import { db } from '#lib/server/db/index.js';
 import { contacts, emails, facts, startups, type FactKind } from '#lib/server/db/schema.js';
 import { getSettingsRow } from '#lib/server/db/queries.js';
 import { writeOpening } from '#lib/server/ai/index.js';
+import type { OpeningVersion } from '#lib/server/ai/schemas.js';
 import { openableFacts } from '#lib/server/research/facts.js';
 import { isFounderRole } from '#lib/server/research/run.js';
 import { normalizeDomain, parsePublicUrl } from '#lib/server/research/safe-url.js';
@@ -11,6 +12,18 @@ import { addPeople } from '#lib/server/db/queries.js';
 import { fill, firstName } from '#lib/template.js';
 
 export class PipelineError extends Error {}
+
+/** The AI's versions as saved on the draft. Version 1 becomes the opening until the user picks. */
+export function savedVersions(versions: OpeningVersion[]) {
+	const saved = versions.map((v) => ({
+		angle: v.angle,
+		opening: v.opening,
+		factQuotes: Object.fromEntries(v.uses.map((u) => [String(u.factId), u.words]))
+	}));
+	const first = saved[0];
+	if (!first) throw new PipelineError('The AI returned no opening.');
+	return { opening: first.opening, factQuotes: first.factQuotes, openingVersions: saved };
+}
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -168,8 +181,7 @@ export async function writeDraft(
 							company: startup.name
 						})
 					: '',
-			opening: result.data.opening,
-			factQuotes: Object.fromEntries(result.data.uses.map((u) => [String(u.factId), u.words])),
+			...savedVersions(result.data.versions),
 			openingModel: result.model
 		});
 		await tx
@@ -206,14 +218,15 @@ export async function rewriteOpening(emailId: number, current: string) {
 		template: row.email.channel === 'email' ? settings.bodyTemplate : settings.linkedinTemplate,
 		avoid: current.trim() || row.email.opening
 	});
-	const factQuotes = Object.fromEntries(result.data.uses.map((u) => [String(u.factId), u.words]));
+	const saved = savedVersions(result.data.versions);
 	await db
 		.update(emails)
-		.set({ opening: result.data.opening, factQuotes, openingModel: result.model })
+		.set({ ...saved, openingModel: result.model })
 		.where(and(eq(emails.id, emailId), eq(emails.status, 'draft')));
 	return {
-		opening: result.data.opening,
-		factQuotes,
+		opening: saved.opening,
+		factQuotes: saved.factQuotes,
+		versions: saved.openingVersions,
 		model: result.model,
 		fallback: result.fallback
 	};
