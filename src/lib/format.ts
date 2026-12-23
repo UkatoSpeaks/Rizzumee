@@ -27,3 +27,25 @@ export function formatAmount(usd: number | null): string {
 export function plural(n: number, one: string, many: string): string {
 	return `${n} ${n === 1 ? one : many}`;
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat('en-IN', {
+	timeZone: 'Asia/Kolkata',
+	day: 'numeric',
+	month: 'short',
+	hour: 'numeric',
+	minute: '2-digit'
+});
+
+/** "23 Dec, 4:05 pm" in Asia/Kolkata. */
+export function formatDateTime(iso: string): string {
+	return dateTimeFormat.format(new Date(iso));
+}
+
+/** The amount in dollars, or as the article wrote it ("Rs 75 Cr"), or null when not disclosed. */
+export function amountOf(s: {
+	amountUsd: number | null;
+	amountText?: string | null;
+}): string | null {
+	if (s.amountUsd !== null) return formatAmount(s.amountUsd);
+	return s.amountText ?? null;
+}

@@ -5,7 +5,6 @@ import {
 	nextUndecided,
 	SCENES,
 	sceneFor,
-	sendsLeft,
 	stepThrough,
 	tally
 } from './today.js';
@@ -87,22 +86,6 @@ describe('counts', () => {
 	it('tallies kept and skipped', () => {
 		expect(tally({ a: 'kept', b: 'skipped', c: 'kept' })).toEqual({ kept: 2, skipped: 1 });
 		expect(tally({})).toEqual({ kept: 0, skipped: 0 });
-	});
-
-	it('counts only sends from the current Asia/Kolkata day', () => {
-		// 10:00 IST on 22 Dec is 04:30 UTC.
-		const now = new Date('2026-12-22T04:30:00Z');
-		const sent = [
-			'2026-12-22T01:00:00Z', // 06:30 IST, today
-			'2026-12-21T19:00:00Z', // 00:30 IST on the 22nd, today
-			'2026-12-21T18:00:00Z' // 23:30 IST on the 21st, yesterday
-		];
-		expect(sendsLeft(10, sent, now)).toBe(8);
-	});
-
-	it('never goes below zero', () => {
-		const now = new Date('2026-12-22T04:30:00Z');
-		expect(sendsLeft(1, ['2026-12-22T01:00:00Z', '2026-12-22T02:00:00Z'], now)).toBe(0);
 	});
 });
 

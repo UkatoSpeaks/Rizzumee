@@ -1,22 +1,50 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import EmptyShapes from '#lib/components/EmptyShapes.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
+	import AddStartup from '#lib/components/today/AddStartup.svelte';
 	import StartupFocus from '#lib/components/today/StartupFocus.svelte';
 	import StartupList from '#lib/components/today/StartupList.svelte';
-	import { app } from '#lib/state/app.svelte.js';
-	import { keyToAction, stepThrough } from '#lib/today.js';
-	import type { Decision } from '#lib/types/index.js';
+	import { keyToAction, nextUndecided, stepThrough, tally } from '#lib/today.js';
+	import { formatDateTime } from '#lib/format.js';
+	import type { Decision, PastedFact, Startup } from '#lib/types/index.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
+	// Decisions made on this screen show at once; the server copy catches up after each save.
+	let local = $state<Record<string, Decision | null>>({});
+	let history = $state<string[]>([]);
+	let addOpen = $state(false);
+	let problem = $state('');
+
+	const serverDecision = (s: Startup): Decision | null =>
+		s.status === 'new' ? null : s.status === 'skipped' ? 'skipped' : 'kept';
+	const decisionOf = (s: Startup): Decision | null =>
+		s.id in local ? local[s.id] : serverDecision(s);
+
 	const isEmptyPreview = $derived(data.preview === 'empty');
-	const undecided = $derived(isEmptyPreview ? [] : app.undecided);
-	const decided = $derived(isEmptyPreview ? [] : app.decided);
-	const hasStartups = $derived(!isEmptyPreview && app.newStartups.length > 0);
+	const all = $derived(isEmptyPreview ? [] : data.startups);
+	const undecided = $derived(all.filter((s) => decisionOf(s) === null));
+	// Latest last, so Undo walks back one at a time, also after a reload.
+	const decided = $derived([
+		...all
+			.filter((s) => !history.includes(s.id) && decisionOf(s) !== null)
+			.sort((a, b) => (a.decidedAt ?? '').localeCompare(b.decidedAt ?? '')),
+		...history
+			.map((id) => all.find((s) => s.id === id))
+			.filter((s): s is Startup => s !== undefined && decisionOf(s) !== null)
+	]);
+	const decisions = $derived(
+		Object.fromEntries(decided.map((s) => [s.id, decisionOf(s) as Decision]))
+	);
+	const counts = $derived(tally(decisions));
+	const hasStartups = $derived(all.length > 0);
+	const draftsWaiting = $derived(page.data.nav?.draftsWaiting ?? 0);
 
 	let pickedId = $state<string | null>(null);
 	// Falls back to the first undecided startup when nothing valid is picked.
@@ -50,28 +78,126 @@
 	}
 	let announcement = $state('');
 
-	const nameOf = (id: string) => app.newStartups.find((s) => s.id === id)?.name ?? '';
+	const nameOf = (id: string) => all.find((s) => s.id === id)?.name ?? '';
+
+	async function post(id: string, body: Record<string, unknown>): Promise<string | null> {
+		const res = await fetch(`/api/startups/${id}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+		const out = (await res.json().catch(() => null)) as { message?: string } | null;
+		return res.ok ? null : (out?.message ?? 'Could not save. Check that the database is running.');
+	}
+
+	/** Saves in the background; a failure puts the startup back and says why. */
+	function save(id: string, action: 'keep' | 'skip' | 'undo', revert: () => void) {
+		problem = '';
+		post(id, { action })
+			.then((err) => {
+				if (err) throw new Error(err);
+			})
+			.catch((e: unknown) => {
+				revert();
+				problem = e instanceof Error ? e.message : 'Could not save.';
+				announcement = problem;
+			})
+			.finally(async () => {
+				await invalidateAll();
+				delete local[id];
+			});
+	}
+
+	let finding = $state(false);
+	let findNote = $state('');
+
+	/** "Find new startups": checks the feeds now; research of the best ones goes on in the background. */
+	async function findNew() {
+		if (finding) return;
+		finding = true;
+		findNote = '';
+		announcement = 'Checking the funding feeds.';
+		try {
+			const res = await fetch('/api/discover', { method: 'POST' });
+			const out = (await res.json().catch(() => null)) as {
+				message?: string;
+				added?: number;
+				merged?: number;
+				aiError?: string | null;
+				feeds?: { name: string; ok: boolean; error?: string }[];
+			} | null;
+			if (!res.ok) throw new Error(out?.message ?? 'The check failed.');
+			const failed = (out?.feeds ?? []).filter((f) => !f.ok).map((f) => `${f.name} (${f.error})`);
+			findNote = [
+				`${out?.added ?? 0} new, ${out?.merged ?? 0} already known.`,
+				failed.length ? `Skipped: ${failed.join(', ')}.` : '',
+				out?.aiError ? `The AI could not read the articles: ${out.aiError}` : ''
+			]
+				.filter(Boolean)
+				.join(' ');
+		} catch (e) {
+			findNote = e instanceof Error ? e.message : 'The check failed.';
+		} finally {
+			finding = false;
+			announcement = findNote;
+			await invalidateAll();
+		}
+	}
 
 	function decide(decision: Decision) {
 		if (!selected) return;
 		const id = selected.id;
 		exitDir = decision === 'kept' ? 1 : -1;
-		const next = app.decide(id, decision);
+		local[id] = decision;
+		history.push(id);
+		const next = nextUndecided(
+			all.map((s) => s.id),
+			(x) => {
+				const s = all.find((t) => t.id === x);
+				return !s || decisionOf(s) !== null;
+			},
+			id
+		);
 		pickedId = next;
 		const done =
-			decision === 'kept' ? `Kept ${nameOf(id)}, waiting for research.` : `Skipped ${nameOf(id)}.`;
+			decision === 'kept'
+				? `Kept ${nameOf(id)}. Choose a person on its page.`
+				: `Skipped ${nameOf(id)}.`;
 		announcement = next ? `${done} Now showing ${nameOf(next)}.` : `${done} All startups checked.`;
+		save(id, decision === 'kept' ? 'keep' : 'skip', () => {
+			local[id] = null;
+			history = history.filter((x) => x !== id);
+		});
 	}
 
 	async function undo() {
-		const id = app.undo();
-		if (!id) return;
+		const last = decided.at(-1);
+		if (!last) return;
+		const id = last.id;
+		const was = decisionOf(last);
+		local[id] = null;
+		history = history.filter((x) => x !== id);
 		exitDir = 0;
 		pickedId = id;
 		announcement = `Undone. ${nameOf(id)} is back in focus.`;
+		save(id, 'undo', () => {
+			local[id] = was;
+			history.push(id);
+		});
 		await tick();
 		// By id, not a bound ref: a revived panel (Undo mid-slide) keeps a stale binding.
 		document.getElementById('focus-name')?.focus();
+	}
+
+	async function addFact(id: string, fact: PastedFact): Promise<string | null> {
+		problem = '';
+		try {
+			return await post(id, { action: 'add_fact', ...fact });
+		} catch {
+			return 'Could not save. Check that the app is running.';
+		} finally {
+			await invalidateAll();
+		}
 	}
 
 	function move(dir: 1 | -1) {
@@ -84,8 +210,8 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (data.preview) return;
-		// bits-ui dialogs mark themselves open; none exist on Today yet, but Review will add one.
+		if (data.preview || addOpen) return;
+		// bits-ui dialogs mark themselves open.
 		const dialogOpen = document.querySelector('[role="dialog"][data-state="open"]') !== null;
 		const action = keyToAction(e, dialogOpen);
 		if (!action) return;
@@ -98,17 +224,18 @@
 		else void undo();
 	}
 
-	const lastId = $derived(app.lastDecided);
+	const lastId = $derived(decided.at(-1)?.id ?? null);
 	const lastMessage = $derived(
-		lastId
-			? app.decisions[lastId] === 'kept'
-				? `Kept ${nameOf(lastId)}, waiting for research.`
-				: `Skipped ${nameOf(lastId)}.`
-			: ''
+		problem ||
+			(lastId
+				? decisions[lastId] === 'kept'
+					? `Kept ${nameOf(lastId)}.`
+					: `Skipped ${nameOf(lastId)}.`
+				: '')
 	);
 </script>
 
-<svelte:head><title>Today | Rizzume</title></svelte:head>
+<svelte:head><title>Pick startups | Rizzume</title></svelte:head>
 <svelte:window {onkeydown} />
 
 <div class="flex flex-1 flex-col pb-36 lg:pb-0">
@@ -120,14 +247,40 @@
 				? 'All checked for today.'
 				: 'Nothing new today.'}
 	>
-		{#if hasStartups && !data.preview}
-			<div class="flex gap-5 text-sm text-muted">
-				<p><span class="tnum font-medium text-ink">{undecided.length}</span> to check</p>
-				<p><span class="tnum font-medium text-ink">{app.counts.kept}</span> kept</p>
-				<p><span class="tnum font-medium text-ink">{app.counts.skipped}</span> skipped</p>
-			</div>
-		{/if}
+		<div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+			{#if hasStartups && !data.preview}
+				<div class="flex gap-5 text-sm text-muted">
+					<p><span class="tnum font-medium text-ink">{undecided.length}</span> to check</p>
+					<p><span class="tnum font-medium text-ink">{counts.kept}</span> kept</p>
+					<p><span class="tnum font-medium text-ink">{counts.skipped}</span> skipped</p>
+				</div>
+			{/if}
+			{#if data.preview !== 'loading' && data.preview !== 'error'}
+				<p class="text-sm text-muted" aria-live="polite">
+					{#if finding || data.discovery?.running}
+						Checking the feeds…
+					{:else if data.discovery?.lastCheckedAt}
+						Last checked {formatDateTime(data.discovery.lastCheckedAt)}
+					{:else}
+						Feeds not checked yet
+					{/if}
+					{#if data.discovery?.researching}<span class="block">
+							Researching the best ones…
+						</span>{/if}
+				</p>
+				<Button variant="outline" size="sm" onclick={findNew} disabled={finding}>
+					{finding ? 'Checking…' : 'Find new startups'}
+				</Button>
+				<Button variant="outline" size="sm" onclick={() => (addOpen = true)}>Add a startup</Button>
+			{/if}
+		</div>
 	</PageHead>
+
+	{#if findNote || data.discovery?.error}
+		<p class="mx-auto w-full max-w-app border-x border-b px-4 py-2 text-sm lg:px-8" role="status">
+			{findNote || `The last feed check failed: ${data.discovery?.error}`}
+		</p>
+	{/if}
 
 	<!-- Work band -->
 	<div class="flex flex-1 flex-col">
@@ -159,7 +312,8 @@
 				<div class="px-4 py-12 lg:col-span-8 lg:border-r lg:px-8" role="alert">
 					<h2 class="heading-panel min-w-0 break-words">Today’s startups did not load</h2>
 					<p class="mt-3 max-w-[52ch] text-lg">
-						The funding feeds did not answer in time. Your earlier Keep and Skip choices are safe.
+						The database did not answer. Start it with docker compose up -d, then try again. Your
+						earlier Keep and Skip choices are safe.
 					</p>
 					<Button href={resolve('/today')} variant="outline" class="mt-6">Try again</Button>
 				</div>
@@ -179,21 +333,26 @@
 							<EmptyShapes class="mb-8" />
 							{#if hasStartups}
 								<h2 class="heading-panel min-w-0 break-words">
-									<span class="tnum">{app.counts.kept}</span> kept,
-									<span class="tnum">{app.counts.skipped}</span> skipped.
+									<span class="tnum">{counts.kept}</span> kept,
+									<span class="tnum">{counts.skipped}</span> skipped.
 								</h2>
 								<p class="mt-3 max-w-[52ch] text-lg">
-									Kept startups wait for research before a draft is written.
+									Open a kept startup to choose a person and reveal their email.
 								</p>
 							{:else}
 								<h2 class="heading-panel min-w-0 break-words">No new startups yet.</h2>
 								<p class="mt-3 max-w-[52ch] text-lg">
-									Nothing to keep or skip right now. Drafts from earlier may be waiting.
+									Find new startups from the funding feeds, or paste a startup’s website.
 								</p>
 							{/if}
-							<Button href={resolve('/review')} variant="primary" class="mt-6">
-								Check emails <span class="tnum">({app.draftsWaiting})</span>
-							</Button>
+							<div class="mt-6 flex flex-wrap gap-2">
+								<Button href={resolve('/review')} variant="primary">
+									Check emails <span class="tnum">({draftsWaiting})</span>
+								</Button>
+								<Button variant="outline" onclick={findNew} disabled={finding}>
+									{finding ? 'Checking…' : 'Find new startups'}
+								</Button>
+							</div>
 						</div>
 					{/if}
 
@@ -229,9 +388,10 @@
 						<StartupList
 							{undecided}
 							{decided}
-							decisions={app.decisions}
+							{decisions}
 							selectedId={selected?.id ?? null}
 							onselect={(id: string) => (pickedId = id)}
+							onaddfact={addFact}
 						/>
 					</aside>
 				{/if}
@@ -242,3 +402,5 @@
 
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 </div>
+
+<AddStartup bind:open={addOpen} onadded={(id: string) => (pickedId = id)} />

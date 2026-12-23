@@ -73,15 +73,6 @@ export function tally(decisions: Readonly<Record<string, Decision>>) {
 	};
 }
 
-const kolkataDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
-
-/** Daily limit minus everything sent (or logged in dry run) on the current Asia/Kolkata day. */
-export function sendsLeft(limit: number, sentAts: readonly string[], now: Date): number {
-	const today = kolkataDay.format(now);
-	const used = sentAts.filter((at) => kolkataDay.format(new Date(at)) === today).length;
-	return Math.max(0, limit - used);
-}
-
 export const SCENES = ['morning', 'dusk', 'mint', 'lilac', 'lemon'] as const;
 export type Scene = (typeof SCENES)[number];
 
