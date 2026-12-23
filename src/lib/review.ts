@@ -9,6 +9,7 @@ import {
 	type BodyParts
 } from '#lib/template.js';
 import { LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
+import { plainText } from '#lib/rich.js';
 
 export interface Template {
 	subject: string;
@@ -121,7 +122,7 @@ export function sendBlock(
 	if (email && !EMAIL.test(w.to.trim())) return 'Add a valid email address in To.';
 	if (email && !w.subject.trim()) return 'Add a subject.';
 	if (!w.opening.trim()) return 'Write an opening, or rewrite it.';
-	if (!email && fullBody(w).length > LINKEDIN_NOTE_MAX)
+	if (!email && plainText(fullBody(w)).length > LINKEDIN_NOTE_MAX)
 		return `A LinkedIn note can be at most ${LINKEDIN_NOTE_MAX} characters. Shorten it.`;
 	if (needsTick(w, draft) && !w.unverifiedOk) return TICK_REASON;
 	if (draft.othersContacted.length > 0 && !w.secondOk) return SECOND_REASON;

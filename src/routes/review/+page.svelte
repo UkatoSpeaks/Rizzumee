@@ -28,6 +28,7 @@
 		TICK_REASON,
 		type Working
 	} from '#lib/review.js';
+	import { plainText, richHtml } from '#lib/rich.js';
 	import { GMAIL_URL_SAFE_MAX, gmailComposeUrl, LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
 	import type { Draft, Person } from '#lib/types/index.js';
 	import type { PageProps } from './$types';
@@ -74,7 +75,9 @@
 
 	const block = $derived(selected && w ? sendBlock(w, selected, sendsLeft, dailyLimit) : null);
 	const isEmail = $derived(selected?.channel !== 'linkedin');
-	const message = $derived(w ? fullBody(w) : '');
+	// The Gmail link and the saved copy are plain text; Copy email also carries bold and links.
+	const message = $derived(w ? plainText(fullBody(w)) : '');
+	const rich = $derived(w ? richHtml(fullBody(w)) : '');
 	const fullGmailUrl = $derived(
 		w ? gmailComposeUrl({ to: w.to.trim(), subject: w.subject, body: message }) : ''
 	);
@@ -260,9 +263,17 @@
 		}
 	}
 
-	async function copy(text: string, what: string) {
+	/** With html, Gmail gets clickable links and bold on paste; other apps get the plain text. */
+	async function copy(text: string, what: string, html?: string) {
 		try {
-			await navigator.clipboard.writeText(text);
+			if (html && typeof ClipboardItem !== 'undefined')
+				await navigator.clipboard.write([
+					new ClipboardItem({
+						'text/html': new Blob([html], { type: 'text/html' }),
+						'text/plain': new Blob([text], { type: 'text/plain' })
+					})
+				]);
+			else await navigator.clipboard.writeText(text);
 			announcement = `${what} copied.`;
 			notice = { kind: 'copied', what };
 		} catch {
@@ -289,7 +300,7 @@
 					to: draft.channel === 'email' ? w.to.trim() : '',
 					subject: w.subject,
 					opening: w.opening,
-					body: fullBody(w),
+					body: plainText(fullBody(w)),
 					unverifiedOk: w.unverifiedOk,
 					secondOk: w.secondOk
 				}
@@ -789,7 +800,7 @@
 										<Button
 											variant="primary"
 											class="max-sm:w-full"
-											onclick={() => copy(message, 'Email')}
+											onclick={() => copy(message, 'Email', rich)}
 											aria-describedby="long-email"
 										>
 											Copy email
@@ -836,7 +847,11 @@
 											>
 												Copy subject
 											</button>
-											<button type="button" class="underline" onclick={() => copy(message, 'Body')}>
+											<button
+												type="button"
+												class="underline"
+												onclick={() => copy(message, 'Body', rich)}
+											>
 												Copy body
 											</button>
 										</div>

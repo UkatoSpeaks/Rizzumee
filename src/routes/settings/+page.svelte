@@ -88,7 +88,9 @@
 							<code>{'{company}'}</code>, <code>{'{role}'}</code>, <code>{'{useful_point}'}</code>
 							and
 							<code>{'{opening}'}</code> are filled in. The AI writes only the opening and the
-							useful point; a line with an empty <code>{'{useful_point}'}</code> is left out.
+							useful point; a line with an empty <code>{'{useful_point}'}</code> is left out. Put
+							<code>**two stars**</code> around words to make them bold, and links stay clickable, when
+							you use Copy email and paste into Gmail.
 						</p>
 					</div>
 					<label class="grid gap-1">
