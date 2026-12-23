@@ -123,7 +123,7 @@
 			<div class="lg:col-span-4">
 				<h2 id="approve-title" class="section-head">It waits for you</h2>
 				<p class="mt-5 max-w-[30ch] text-lg">
-					Rizzume never sends anything you haven’t read and approved.
+					Rizzume never sends anything. You read it, then send it from your own Gmail.
 				</p>
 			</div>
 

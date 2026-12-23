@@ -1,36 +1,81 @@
 // Pure logic behind the Review screen, kept free of Svelte so it is easy to test.
 import type { Draft, Fact } from '#lib/types/index.js';
+import {
+	composeBody,
+	fill,
+	firstName,
+	followUpTemplate,
+	splitBody,
+	type BodyParts
+} from '#lib/template.js';
+import { LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
+
+export interface Template {
+	subject: string;
+	body: string;
+}
+
+/** The body this draft is built from: the email template, the LinkedIn note, or the short follow-up. */
+export function templateFor(
+	d: Pick<Draft, 'channel' | 'type'>,
+	s: { subject: string; body: string; linkedin: string }
+): Template {
+	if (d.channel === 'linkedin') return { subject: '', body: s.linkedin };
+	return { subject: s.subject, body: d.type === 'follow_up' ? followUpTemplate(s.body) : s.body };
+}
 
 /** The editable copy of one draft. Changing it never touches the draft or the saved template. */
-export interface Working {
+export interface Working extends BodyParts {
+	/** Who the email is to; fills {first_name}. */
+	name: string;
 	to: string;
 	subject: string;
 	opening: string;
-	body: string;
-	attachResume: boolean;
 	/** The last opening the AI wrote, so a hand edit can be told apart from it. */
 	aiOpening: string;
 	/** The opening a rewrite replaced, for Restore. */
 	previousOpening: string | null;
-	/** How many sample rewrites have been used. */
-	rewrites: number;
 	/** The user ticked "I know this address is not verified". */
 	unverifiedOk: boolean;
+	/** The user ticked that writing to a second person at this company is on purpose. */
+	secondOk: boolean;
 }
 
-export function startWorking(draft: Draft, template: string): Working {
+const partsFor = (tpl: Template, name: string, company: string) =>
+	splitBody(fill(tpl.body, { firstName: firstName(name), company }));
+
+export function startWorking(draft: Draft, tpl: Template): Working {
 	return {
+		...partsFor(tpl, draft.contact.name, draft.company),
+		name: draft.contact.name,
 		to: draft.contact.email,
 		subject: draft.subject,
 		opening: draft.opening,
-		// A copy of the template text: body edits stay in this email.
-		body: template,
-		attachResume: true,
 		aiOpening: draft.opening,
 		previousOpening: null,
-		rewrites: 0,
-		unverifiedOk: false
+		unverifiedOk: false,
+		secondOk: false
 	};
+}
+
+/** A new name refills the greeting, rest and subject, but never overwrites words the user typed there. */
+export function renameWorking(w: Working, draft: Draft, tpl: Template, name: string): Working {
+	const was = partsFor(tpl, w.name, draft.company);
+	const now = partsFor(tpl, name, draft.company);
+	const subj = (n: string) =>
+		fill(tpl.subject, { firstName: firstName(n), company: draft.company });
+	return {
+		...w,
+		name,
+		greeting: w.greeting === was.greeting ? now.greeting : w.greeting,
+		rest: w.rest === was.rest ? now.rest : w.rest,
+		subject: w.subject === subj(w.name) ? subj(name) : w.subject
+	};
+}
+
+/** The exact email body that Approve saves. */
+export function fullBody(w: Working): string {
+	return composeBody(w, w.opening);
 }
 
 /** True when the opening holds words the user typed, so a rewrite must ask first. */
@@ -38,17 +83,9 @@ export function openingEdited(w: Working): boolean {
 	return w.opening.trim() !== w.aiOpening.trim();
 }
 
-/** Swaps in the next sample opening and keeps the old one for Restore. */
-export function rewriteOpening(w: Working, draft: Draft): Working {
-	const pool = [draft.opening, ...draft.rewrites];
-	const next = pool[(w.rewrites + 1) % pool.length];
-	return {
-		...w,
-		opening: next,
-		aiOpening: next,
-		previousOpening: w.opening,
-		rewrites: w.rewrites + 1
-	};
+/** Swaps in a new AI opening and keeps the old one for Restore. */
+export function applyRewrite(w: Working, opening: string): Working {
+	return { ...w, opening, aiOpening: opening, previousOpening: w.opening };
 }
 
 /** Puts back the opening the last rewrite replaced. */
@@ -58,27 +95,34 @@ export function restoreOpening(w: Working): Working {
 }
 
 export const TICK_REASON = 'Tick the box to confirm you know this address is not verified.';
+export const SECOND_REASON = 'Tick the box to confirm you want to write to a second person here.';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Why Approve is not allowed right now, or null when it is. The first blocker wins. */
-export function approveBlock(
+/** Why the email cannot be opened in Gmail or marked sent right now, or null. The first blocker wins. */
+export function sendBlock(
 	w: Working,
 	draft: Draft,
 	sendsLeft: number,
 	dailyLimit: number
 ): string | null {
-	if (sendsLeft <= 0)
-		return `Daily limit reached: ${dailyLimit} of ${dailyLimit} sent today. Approve opens again tomorrow.`;
-	if (!EMAIL.test(w.to.trim())) return 'Add a valid email address in To.';
-	if (!w.subject.trim()) return 'Add a subject.';
+	const email = draft.channel === 'email';
+	if (email && sendsLeft <= 0 && !draft.isSample)
+		return `Daily limit reached: ${dailyLimit} of ${dailyLimit} sent today. Send more tomorrow.`;
+	if (!w.name.trim()) return 'Add the name of the person you are writing to.';
+	if (email && !EMAIL.test(w.to.trim())) return 'Add a valid email address in To.';
+	if (email && !w.subject.trim()) return 'Add a subject.';
 	if (!w.opening.trim()) return 'Write an opening, or rewrite it.';
+	if (!email && fullBody(w).length > LINKEDIN_NOTE_MAX)
+		return `A LinkedIn note can be at most ${LINKEDIN_NOTE_MAX} characters. Shorten it.`;
 	if (needsTick(w, draft) && !w.unverifiedOk) return TICK_REASON;
+	if (draft.othersContacted.length > 0 && !w.secondOk) return SECOND_REASON;
 	return null;
 }
 
-/** True when the address in To is not the verified one, so the tick is needed. */
+/** True when the address in To is not the verified one, so the tick is needed. Not for LinkedIn. */
 export function needsTick(w: Working, draft: Draft): boolean {
+	if (draft.channel !== 'email') return false;
 	return !draft.contact.verified || w.to.trim() !== draft.contact.email;
 }
 

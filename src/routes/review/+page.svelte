@@ -1,61 +1,124 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import EmailTag from '#lib/components/EmailTag.svelte';
 	import EmptyShapes from '#lib/components/EmptyShapes.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import DraftList from '#lib/components/review/DraftList.svelte';
 	import DraftSource from '#lib/components/review/DraftSource.svelte';
 	import OpeningField from '#lib/components/review/OpeningField.svelte';
-	import { app, settings } from '#lib/state/app.svelte.js';
-	import { startups } from '#lib/sample-data/index.js';
 	import {
-		approveBlock,
+		applyRewrite,
+		fullBody,
 		needsTick,
 		openingEdited,
+		renameWorking,
 		restoreOpening,
-		rewriteOpening,
-		TICK_REASON
+		SECOND_REASON,
+		sendBlock,
+		startWorking,
+		templateFor,
+		TICK_REASON,
+		type Working
 	} from '#lib/review.js';
+	import { gmailComposeUrl, LINKEDIN_NOTE_MAX } from '#lib/gmail.js';
 	import type { Draft } from '#lib/types/index.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const sendsLeft = $derived(data.preview === 'limit' ? 0 : app.sendsLeft);
-	const waiting = $derived(data.preview === 'empty' ? [] : app.waitingDrafts);
+	const settings = $derived(data.settings);
+	const templates = $derived({
+		subject: settings?.subjectTemplate ?? '',
+		body: settings?.bodyTemplate ?? '{opening}',
+		linkedin: settings?.linkedinTemplate ?? '{opening}'
+	});
+	const tplFor = (d: Draft) => templateFor(d, templates);
+	const dailyLimit = $derived(settings?.dailyLimit ?? 10);
+	const resumeName = $derived(settings?.resumeFileName ?? null);
+	const sendsLeft = $derived(data.preview === 'limit' ? 0 : (page.data.nav?.sendsLeft ?? 0));
+
+	/** Edits per draft, kept while the page is open. Never written back to the template. */
+	const startFor = (d: Draft) => startWorking(d, tplFor(d));
+	let working = $state<Record<string, Working>>(
+		untrack(() => Object.fromEntries(data.drafts.map((d) => [d.id, startFor(d)])))
+	);
+	// Drafts that arrive after a reload of data get a working copy too.
+	$effect.pre(() => {
+		for (const d of data.drafts) if (!working[d.id]) working[d.id] = startFor(d);
+	});
+
+	/** Approved or rejected here: hidden at once while the server catches up. */
+	let gone = $state<string[]>([]);
+	/** Rejected ids, latest last, so Undo can bring back one at a time. */
+	let rejected = $state<string[]>([]);
+	const waiting = $derived(
+		data.preview === 'empty' ? [] : data.drafts.filter((d) => !gone.includes(d.id))
+	);
 
 	let pickedId = $state<string | null>(null);
-	// While the APPROVED stamp shows, the approved draft stays on screen even though it has left the queue.
+	// While the SENT stamp shows, that draft stays on screen even though it has left the queue.
 	let stamped = $state<Draft | null>(null);
 	const selected = $derived(
 		stamped ?? waiting.find((d) => d.id === pickedId) ?? waiting[0] ?? null
 	);
 	const index = $derived(selected ? waiting.findIndex((d) => d.id === selected.id) : -1);
-	const w = $derived(selected ? app.working[selected.id] : null);
+	const w = $derived(selected ? working[selected.id] : null);
 
-	const block = $derived(
-		selected && w ? approveBlock(w, selected, sendsLeft, settings.dailyLimit) : null
+	const block = $derived(selected && w ? sendBlock(w, selected, sendsLeft, dailyLimit) : null);
+	const isEmail = $derived(selected?.channel !== 'linkedin');
+	const message = $derived(w ? fullBody(w) : '');
+	const gmailUrl = $derived(
+		w ? gmailComposeUrl({ to: w.to.trim(), subject: w.subject, body: message }) : ''
 	);
+	/** The draft whose Gmail window (or LinkedIn) was opened: now ask "Did you send it?". */
+	let askingId = $state<string | null>(null);
 	const tickNeeded = $derived(selected && w ? needsTick(w, selected) : false);
+	const verifiedNow = $derived(
+		selected && w ? selected.contact.verified && w.to.trim() === selected.contact.email : false
+	);
 
 	let activeFact = $state<number | null>(null);
 	let openingRef = $state<HTMLTextAreaElement | null>(null);
-	let confirmOpen = $state(false);
+	let busy = $state<'rewrite' | 'sent' | null>(null);
 	// Under 1280px the sources panel folds into a button so the email keeps its width.
 	let sourcesOpen = $state(false);
-	const approveLabel = $derived(settings.dryRun ? 'Approve (practice)' : 'Approve and send');
 
 	type Notice =
 		| { kind: 'confirm-rewrite' }
-		| { kind: 'rewritten' }
+		| { kind: 'rewritten'; note: string | null }
 		| { kind: 'rejected'; name: string }
-		| { kind: 'logged'; name: string };
+		| { kind: 'logged'; name: string }
+		| { kind: 'copied'; what: string }
+		| { kind: 'problem'; text: string };
 	let notice = $state<Notice | null>(null);
 	let announcement = $state('');
 
-	const companyOf = (d: Draft) => startups.find((s) => s.id === d.startupId)?.name ?? d.startupId;
+	const companyOf = (d: Draft) => d.company;
+
+	async function post(id: string, body: unknown): Promise<Record<string, unknown>> {
+		const res = await fetch(`/api/drafts/${id}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+		const out = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+		if (!res.ok)
+			throw new Error(
+				typeof out?.message === 'string' ? out.message : `The app answered ${res.status}.`
+			);
+		return out ?? {};
+	}
+
+	function fail(e: unknown) {
+		const text = e instanceof Error ? e.message : 'Something went wrong.';
+		// The notice is role="alert", so it announces itself; the status line would say it twice.
+		notice = { kind: 'problem', text };
+		announcement = '';
+	}
 
 	async function focusTitle() {
 		await tick();
@@ -66,7 +129,7 @@
 		if (stamped) return;
 		pickedId = id;
 		activeFact = null;
-		if (notice?.kind === 'confirm-rewrite' || notice?.kind === 'rewritten') notice = null;
+		if (notice?.kind !== 'rejected') notice = null;
 	}
 
 	function step(dir: 1 | -1) {
@@ -83,56 +146,133 @@
 		openingRef.setSelectionRange(at, at + quote.length);
 	}
 
-	function rewrite(force = false) {
+	function rename(name: string) {
 		if (!selected || !w) return;
+		working[selected.id] = renameWorking(w, selected, tplFor(selected), name);
+	}
+
+	async function rewrite(force = false) {
+		if (!selected || !w || busy) return;
 		if (!force && openingEdited(w)) {
 			notice = { kind: 'confirm-rewrite' };
 			announcement = 'You edited this opening. Rewrite it anyway?';
 			return;
 		}
-		app.working[selected.id] = rewriteOpening(w, selected);
-		notice = { kind: 'rewritten' };
-		announcement = 'New opening written. The previous one can be restored.';
+		const id = selected.id;
+		busy = 'rewrite';
+		notice = null;
+		announcement = 'Writing a new opening.';
+		try {
+			const out = await post(id, { action: 'rewrite', current: w.opening });
+			if (typeof out.opening !== 'string') throw new Error('The new opening did not arrive.');
+			working[id] = applyRewrite(working[id], out.opening);
+			await invalidateAll();
+			// The backup wrote it: say why, so a broken main model is not hidden.
+			const note =
+				typeof out.fallback === 'string' && typeof out.model === 'string'
+					? `Written by ${out.model} because ${out.fallback}`
+					: null;
+			notice = { kind: 'rewritten', note };
+			announcement = 'New opening written. The previous one can be restored.';
+		} catch (e) {
+			fail(e);
+		} finally {
+			busy = null;
+		}
 	}
 
 	function restore() {
 		if (!selected || !w) return;
-		app.working[selected.id] = restoreOpening(w);
+		working[selected.id] = restoreOpening(w);
 		notice = null;
 		announcement = 'Previous opening restored.';
 	}
 
-	function reject() {
+	async function reject() {
 		if (!selected || stamped) return;
+		const id = selected.id;
 		const name = companyOf(selected);
 		const next = waiting[index + 1] ?? waiting[index - 1] ?? null;
-		app.reject(selected.id);
+		gone.push(id);
 		pickedId = next?.id ?? null;
-		notice = { kind: 'rejected', name };
-		announcement = `Rejected the ${name} draft.${next ? ` Now showing ${companyOf(next)}.` : ''}`;
-		void focusTitle();
+		try {
+			await post(id, { action: 'reject' });
+			rejected.push(id);
+			notice = { kind: 'rejected', name };
+			announcement = `Rejected the ${name} draft.${next ? ` Now showing ${companyOf(next)}.` : ''}`;
+			void focusTitle();
+		} catch (e) {
+			gone = gone.filter((x) => x !== id);
+			pickedId = id;
+			fail(e);
+		}
+		await invalidateAll();
 	}
 
-	function undoReject() {
-		const id = app.undoReject();
+	async function undoReject() {
+		const id = rejected.at(-1);
 		if (!id) return;
-		pickedId = id;
-		notice = null;
-		const back = waiting.find((d) => d.id === id);
-		announcement = `Undone. The ${back ? companyOf(back) : ''} draft is back.`;
-		void focusTitle();
+		try {
+			await post(id, { action: 'unreject' });
+			rejected.pop();
+			await invalidateAll();
+			gone = gone.filter((x) => x !== id);
+			pickedId = id;
+			notice = null;
+			const back = data.drafts.find((d) => d.id === id);
+			announcement = `Undone. The ${back ? companyOf(back) : ''} draft is back.`;
+			void focusTitle();
+		} catch (e) {
+			fail(e);
+		}
 	}
 
-	function confirmApprove() {
-		if (!selected || block || stamped) return;
+	async function copy(text: string, what: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			announcement = `${what} copied.`;
+			notice = { kind: 'copied', what };
+		} catch {
+			fail(new Error(`Could not copy the ${what.toLowerCase()}. Select it and copy by hand.`));
+		}
+	}
+
+	function opened() {
+		if (selected) askingId = selected.id;
+		announcement = 'Did you send it? Answer below when you are back.';
+	}
+
+	/** "Yes, sent": saves the exact text and moves it to Track replies. */
+	async function markSent() {
+		if (!selected || !w || block || stamped || busy) return;
 		const draft = selected;
 		const next = waiting[index + 1] ?? waiting[index - 1] ?? null;
-		confirmOpen = false;
-		app.approve(draft.id);
+		busy = 'sent';
+		try {
+			await post(draft.id, {
+				action: 'sent',
+				email: {
+					name: w.name,
+					to: draft.channel === 'email' ? w.to.trim() : '',
+					subject: w.subject,
+					opening: w.opening,
+					body: fullBody(w),
+					unverifiedOk: w.unverifiedOk,
+					secondOk: w.secondOk
+				}
+			});
+		} catch (e) {
+			busy = null;
+			fail(e);
+			return;
+		}
+		busy = null;
+		askingId = null;
+		gone.push(draft.id);
 		stamped = draft;
-		const result = settings.dryRun ? 'Saved, not sent' : 'Sent';
-		notice = { kind: 'logged', name: draft.contact.name };
-		announcement = `Approved. ${result}: the email to ${draft.contact.name}.`;
+		notice = { kind: 'logged', name: w.name };
+		announcement = `Marked as sent: the message to ${w.name}. It is on Track replies.`;
+		void invalidateAll();
 		// Long enough to see the stamp land, short enough for a daily routine.
 		setTimeout(() => {
 			stamped = null;
@@ -148,12 +288,15 @@
 	{#if index >= 0}
 		Draft <span class="tnum">{index + 1}</span> of <span class="tnum">{waiting.length}</span>
 	{:else}
-		Approved
+		Sent
 	{/if}
 {/snippet}
 
 <div class="flex flex-1 flex-col">
-	<PageHead title="Check emails" line="Read it, fix it, then approve it." />
+	<PageHead
+		title="Check emails"
+		line="Read it, fix it, open it in Gmail and send it yourself. Rizzume never sends."
+	/>
 
 	<div class="flex flex-1 flex-col">
 		<div
@@ -184,7 +327,7 @@
 				<div class="px-4 py-12 lg:col-span-2 lg:px-8" role="alert">
 					<h2 class="heading-panel min-w-0 break-words">Drafts did not load</h2>
 					<p class="mt-3 max-w-[52ch] text-lg">
-						The database did not answer. Nothing was sent, and your edits from before are safe.
+						The database did not answer. Start it with docker compose up -d, then try again.
 					</p>
 					<Button href={resolve('/review')} variant="outline" class="mt-6">Try again</Button>
 				</div>
@@ -193,7 +336,7 @@
 					<EmptyShapes class="h-12 w-auto" />
 					<h2 class="heading-panel mt-8 min-w-0 break-words">No emails to check</h2>
 					<p class="mt-3 max-w-[52ch] text-lg">
-						A draft appears here after you keep a startup and its research is done.
+						A draft appears here after you keep a startup, choose a person and press Write email.
 					</p>
 					<div class="mt-6 flex flex-wrap items-center gap-4">
 						<Button href={resolve('/today')} variant="primary">Pick startups</Button>
@@ -207,7 +350,7 @@
 				</div>
 			{:else}
 				<aside class="border-b lg:border-r lg:border-b-0" aria-label="Drafts waiting">
-					<DraftList drafts={waiting} {startups} selectedId={selected.id} onselect={pick} />
+					<DraftList drafts={waiting} selectedId={selected.id} onselect={pick} />
 					<!-- Phones: one draft at a time -->
 					<div class="flex items-center justify-between gap-3 px-4 py-2 md:hidden">
 						<Button
@@ -240,12 +383,27 @@
 										tabindex="-1"
 										class="min-w-0 text-lg leading-snug font-medium break-words outline-none focus-visible:outline-2"
 									>
-										{selected.contact.name}, {selected.contact.role} at {companyOf(selected)}
+										{w.name.trim() || 'Someone'}{#if selected.contact.role}, {selected.contact
+												.role}{/if} at {companyOf(selected)}
 									</h2>
-									{#if selected.contact.verified}
-										<span class="tag bg-green text-paper">Email verified</span>
+									{#if selected.isSample}
+										<span class="tag border border-line-strong bg-paper text-ink">Sample</span>
+									{/if}
+									{#if !isEmail}
+										<span class="tag border border-line-strong bg-paper text-ink">
+											LinkedIn message
+										</span>
+									{:else if verifiedNow}
+										<EmailTag verification="verified" />
 									{:else}
-										<span class="tag border border-gold bg-paper text-ink">Email not verified</span>
+										<EmailTag
+											verification={w.to.trim() === selected.contact.email
+												? selected.contact.verification
+												: 'unverified'}
+										/>
+									{/if}
+									{#if selected.type === 'follow_up'}
+										<span class="tag border border-line-strong bg-paper text-ink">Follow-up</span>
 									{/if}
 								</div>
 								<div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -263,32 +421,78 @@
 									</button>
 								</div>
 
-								<article class="sheet mt-3" aria-label="Email to {selected.contact.name}">
+								<article class="sheet mt-3" aria-label="Email to {w.name || companyOf(selected)}">
 									<div class="head-line">
-										<label for="f-to">To</label>
+										<label for="f-name">Name</label>
 										<input
-											id="f-to"
+											id="f-name"
 											class="edit"
-											type="email"
-											autocomplete="off"
-											aria-describedby="edit-hint"
-											bind:value={app.working[selected.id].to}
-										/>
-									</div>
-									<div class="head-line">
-										<label for="f-subject">Subject</label>
-										<input
-											id="f-subject"
-											class="edit font-medium"
 											type="text"
-											aria-describedby="edit-hint"
-											bind:value={app.working[selected.id].subject}
+											autocomplete="off"
+											placeholder="The founder’s full name"
+											aria-describedby="f-name-hint"
+											value={w.name}
+											oninput={(e) => rename(e.currentTarget.value)}
 										/>
 									</div>
+									<p id="f-name-hint" class="sr-only">
+										{selected.contact.name
+											? 'Suggested from their site. Fills the first name in the greeting.'
+											: 'Their site listed no founder. Type the name.'}
+									</p>
+									{#if isEmail}
+										<div class="head-line">
+											<label for="f-to">To</label>
+											<input
+												id="f-to"
+												class="edit"
+												type="email"
+												autocomplete="off"
+												placeholder="Type their work email"
+												aria-describedby="edit-hint"
+												bind:value={working[selected.id].to}
+											/>
+										</div>
+										<div class="head-line">
+											<label for="f-subject">Subject</label>
+											<input
+												id="f-subject"
+												class="edit font-medium"
+												type="text"
+												aria-describedby="edit-hint"
+												bind:value={working[selected.id].subject}
+											/>
+										</div>
+									{:else}
+										<p class="head-line">
+											<span class="text-sm text-muted">On</span>
+											<!-- eslint-disable svelte/no-navigation-without-resolve -- external LinkedIn link -->
+											<a
+												class="underline"
+												href={selected.contact.linkedinUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												LinkedIn<span class="sr-only"> (opens in a new tab)</span>
+											</a>
+											<!-- eslint-enable svelte/no-navigation-without-resolve -->
+										</p>
+									{/if}
 
 									<div class="message">
+										{#if w.greeting}
+											<textarea
+												id="f-greeting"
+												class="edit body"
+												aria-label="Greeting"
+												aria-describedby="edit-hint"
+												rows="1"
+												bind:value={working[selected.id].greeting}></textarea>
+										{/if}
 										<div class="ai">
-											<p id="f-opening-note" class="ai-note">Written by AI, check this part</p>
+											<p id="f-opening-note" class="ai-note">
+												Written by {selected.model ?? 'AI'}, check this part
+											</p>
 											<p id="f-opening-hint" class="sr-only">
 												Highlighted words come from a saved fact.
 											</p>
@@ -299,7 +503,7 @@
 												facts={selected.facts}
 												{activeFact}
 												onhoverfact={(f: number | null) => (activeFact = f)}
-												bind:value={app.working[selected.id].opening}
+												bind:value={working[selected.id].opening}
 												bind:ref={openingRef}
 											/>
 										</div>
@@ -309,26 +513,43 @@
 											class="edit body"
 											aria-label="Body"
 											aria-describedby="edit-hint"
-											rows={w.body.split('\n').length + 2}
-											bind:value={app.working[selected.id].body}></textarea>
+											rows={w.rest.split('\n').length + 2}
+											bind:value={working[selected.id].rest}></textarea>
 
-										<label class="attach">
-											<input
-												type="checkbox"
-												class="size-4 accent-ink"
-												bind:checked={app.working[selected.id].attachResume}
-											/>
-											<span class="font-medium">{settings.resumeFileName}</span>
-											<span class="text-sm text-muted">
-												{w.attachResume ? 'attached' : 'not attached'}
-											</span>
-										</label>
+										{#if isEmail}
+											<p class="attach text-sm">
+												{#if resumeName}
+													<a class="font-medium underline" href={resolve('/resume')} download>
+														Download resume
+													</a>
+													<span class="text-muted">
+														Gmail links cannot attach files, so attach {resumeName} by hand.
+													</span>
+												{:else}
+													<span>
+														No resume yet. <a class="underline" href={resolve('/settings')}>
+															Add it in Settings
+														</a>.
+													</span>
+												{/if}
+											</p>
+										{:else}
+											<p class="attach text-sm" aria-live="polite">
+												<span
+													class="tnum {message.length > LINKEDIN_NOTE_MAX
+														? 'font-medium'
+														: 'text-muted'}"
+												>
+													{message.length} / {LINKEDIN_NOTE_MAX} characters
+												</span>
+											</p>
+										{/if}
 									</div>
 								</article>
 							</div>
 
 							{#if stamped}
-								<p class="review-stamp stamp-mark" aria-hidden="true">Approved</p>
+								<p class="review-stamp stamp-mark" aria-hidden="true">Sent</p>
 							{/if}
 						</div>
 					</div>
@@ -342,23 +563,31 @@
 								<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
 									{#if notice.kind === 'confirm-rewrite'}
 										<span>You edited this opening. A rewrite replaces your words.</span>
-										<Button variant="outline" size="sm" onclick={() => rewrite(true)}>
+										<Button variant="outline" size="sm" onclick={() => void rewrite(true)}>
 											Rewrite anyway
 										</Button>
 										<Button variant="quiet" size="sm" onclick={() => (notice = null)}>
 											Keep mine
 										</Button>
 									{:else if notice.kind === 'rewritten'}
-										<span>New opening written.</span>
+										<span>
+											New opening written.
+											{#if notice.note}<span class="block text-muted">{notice.note}</span>{/if}
+										</span>
 										<Button variant="quiet" size="sm" onclick={restore}>Restore previous</Button>
 									{:else if notice.kind === 'rejected'}
 										<span>Rejected the {notice.name} draft.</span>
 										<Button variant="quiet" size="sm" onclick={undoReject}>Undo</Button>
-									{:else}
-										<span class="font-medium">
-											{settings.dryRun ? 'Saved, not sent.' : 'Sent.'}
+									{:else if notice.kind === 'problem'}
+										<span role="alert">
+											<span class="font-medium">Not done.</span>
+											{notice.text}
 										</span>
-										<span>Approved the email to {notice.name}.</span>
+									{:else if notice.kind === 'copied'}
+										<span>{notice.what} copied.</span>
+									{:else}
+										<span class="font-medium">Marked as sent.</span>
+										<span>The message to {notice.name} is on Track replies.</span>
 									{/if}
 								</div>
 							{/if}
@@ -368,14 +597,34 @@
 									<input
 										type="checkbox"
 										class="mt-0.5 size-4 accent-ink"
-										bind:checked={app.working[selected.id].unverifiedOk}
+										bind:checked={working[selected.id].unverifiedOk}
 										disabled={!!stamped}
 									/>
 									<span>I know this address is not verified</span>
 								</label>
 							{/if}
+							{#if selected.othersContacted.length > 0}
+								<label class="flex items-start gap-3 text-sm">
+									<input
+										type="checkbox"
+										class="mt-0.5 size-4 accent-ink"
+										bind:checked={working[selected.id].secondOk}
+										disabled={!!stamped}
+									/>
+									<span>
+										You already wrote to {selected.othersContacted.join(', ')} at {selected.company}.
+										Write to {w.name || 'this person'} too
+									</span>
+								</label>
+							{/if}
 							{#if block}
-								<p id="approve-why" class={['text-sm', { 'sr-only': block === TICK_REASON }]}>
+								<p
+									id="send-why"
+									class={[
+										'text-sm',
+										{ 'sr-only': block === TICK_REASON || block === SECOND_REASON }
+									]}
+								>
 									{block}
 								</p>
 							{/if}
@@ -387,22 +636,86 @@
 								<p class="mr-auto ml-4 text-sm text-muted max-md:hidden">{@render draftCount()}</p>
 								<Button
 									variant="outline"
-									onclick={() => rewrite()}
-									disabled={!!stamped}
+									onclick={() => void rewrite()}
+									disabled={!!stamped || busy !== null}
 									class="max-md:ml-auto"
 								>
-									Rewrite opening
+									{busy === 'rewrite' ? 'Rewriting…' : 'Rewrite opening'}
 								</Button>
-								<Button
-									variant="primary"
-									class="max-sm:w-full"
-									disabled={!!block || !!stamped}
-									aria-describedby={block ? 'approve-why' : undefined}
-									onclick={() => (confirmOpen = true)}
-								>
-									{approveLabel}
-								</Button>
+								{#if block || stamped}
+									<Button
+										variant="primary"
+										class="max-sm:w-full"
+										disabled
+										aria-describedby={block ? 'send-why' : undefined}
+									>
+										{isEmail ? 'Open in Gmail' : 'Open LinkedIn'}
+									</Button>
+								{:else}
+									<Button
+										variant="primary"
+										class="max-sm:w-full"
+										href={isEmail ? gmailUrl : selected.contact.linkedinUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+										onclick={opened}
+									>
+										{isEmail ? 'Open in Gmail' : 'Open LinkedIn'}<span class="sr-only">
+											(opens in a new tab)
+										</span>
+									</Button>
+								{/if}
 							</div>
+
+							<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+								{#if isEmail}
+									<button
+										type="button"
+										class="underline"
+										onclick={() => copy(w.to.trim(), 'Address')}
+									>
+										Copy To
+									</button>
+									<button
+										type="button"
+										class="underline"
+										onclick={() => copy(w.subject, 'Subject')}
+									>
+										Copy subject
+									</button>
+									<button type="button" class="underline" onclick={() => copy(message, 'Body')}>
+										Copy body
+									</button>
+									{#if resumeName}
+										<a class="underline" href={resolve('/resume')} download>Download resume</a>
+									{/if}
+								{:else}
+									<button type="button" class="underline" onclick={() => copy(message, 'Message')}>
+										Copy message
+									</button>
+								{/if}
+							</div>
+
+							{#if askingId === selected.id && !stamped}
+								<div
+									class="flex flex-wrap items-center gap-2 border-t pt-3"
+									role="group"
+									aria-labelledby="ask-sent"
+								>
+									<p id="ask-sent" class="mr-auto font-medium">Did you send it?</p>
+									<Button variant="quiet" size="sm" onclick={() => (askingId = null)}>
+										Not yet
+									</Button>
+									<Button
+										variant="primary"
+										size="sm"
+										onclick={() => void markSent()}
+										disabled={busy !== null || !!block}
+									>
+										{busy === 'sent' ? 'Saving…' : 'Yes, sent'}
+									</Button>
+								</div>
+							{/if}
 						</div>
 					</div>
 				</section>
@@ -420,37 +733,6 @@
 
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 </div>
-
-{#if selected && w}
-	<Dialog.Root bind:open={confirmOpen}>
-		<Dialog.Content
-			class="gap-5 rounded-panel border border-ink bg-paper p-6 text-base ring-0 sm:max-w-md"
-		>
-			<Dialog.Header>
-				<Dialog.Title class="text-xl leading-tight">
-					{settings.dryRun ? 'Approve this email?' : 'Send this email?'}
-				</Dialog.Title>
-				<Dialog.Description class="text-base text-ink">
-					{settings.dryRun
-						? 'Practice mode is on, so it is only saved, not sent.'
-						: 'It goes out from your Gmail now.'}
-				</Dialog.Description>
-			</Dialog.Header>
-			<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y py-3">
-				<dt class="label pt-1">To</dt>
-				<dd>{selected.contact.name}<span class="block text-sm break-all">{w.to}</span></dd>
-				<dt class="label self-center">Subject</dt>
-				<dd class="break-words">{w.subject}</dd>
-				<dt class="label self-center">File</dt>
-				<dd>{w.attachResume ? settings.resumeFileName : 'No attachment'}</dd>
-			</dl>
-			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-				<Button variant="outline" onclick={() => (confirmOpen = false)}>Keep editing</Button>
-				<Button variant="primary" onclick={confirmApprove}>{approveLabel}</Button>
-			</div>
-		</Dialog.Content>
-	</Dialog.Root>
-{/if}
 
 <style>
 	.tag {

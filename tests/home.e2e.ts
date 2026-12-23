@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { resetSampleData } from './reset';
+
+test.beforeEach(resetSampleData);
 
 test('root is the landing page and does not redirect', async ({ page }) => {
 	const res = await page.goto('/');
@@ -64,20 +67,16 @@ test('floating nav FAQ link lands on the questions', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Questions people ask' })).toBeInViewport();
 });
 
-test('Today has the app nav with the three steps and Practice mode', async ({ page }) => {
+test('Today has the app nav with the three steps, no practice mode and no Soon labels', async ({
+	page
+}) => {
 	await page.goto('/today');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pick startups');
 	const steps = page.getByRole('navigation', { name: 'Steps' }).filter({ visible: true });
 	await expect(steps.locator('a[aria-current="page"]')).toContainText('Pick startups');
-	await expect(steps.getByRole('link', { name: /Track replies/ })).toContainText('Soon');
-
-	const practice = page.getByRole('button', { name: 'Practice mode' });
-	await practice.focus();
-	await expect(page.getByRole('tooltip')).toHaveText(
-		'Nothing is really sent. Approved emails are only saved.'
-	);
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('tooltip')).toBeHidden();
+	await expect(steps.getByRole('link', { name: /Track replies/ })).not.toContainText('Soon');
+	await expect(page.getByRole('button', { name: 'Practice mode' })).toHaveCount(0);
+	await expect(page.getByText('Soon', { exact: true })).toHaveCount(0);
 });
 
 test('Keep moves on, Undo brings it back, counts follow', async ({ page }) => {
@@ -89,7 +88,7 @@ test('Keep moves on, Undo brings it back, counts follow', async ({ page }) => {
 	await page.getByRole('button', { name: /^Keep/ }).click();
 	await expect(left(4)).toBeVisible();
 	await expect(page.locator('#focus-name')).not.toHaveText(first);
-	await expect(page.getByText('Kept, waiting for research')).toBeVisible();
+	await expect(page.locator('aside').getByRole('link', { name: 'Choose a person' })).toBeVisible();
 
 	await page.keyboard.press('u');
 	await expect(left(5)).toBeVisible();

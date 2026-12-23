@@ -1,0 +1,268 @@
+// Keep and Skip, and writing the draft for a kept startup. Owns the draft's creation and its opening.
+import { and, eq, inArray, ne } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.js';
+import { contacts, emails, facts, startups, type FactKind } from '#lib/server/db/schema.js';
+import { getSettingsRow } from '#lib/server/db/queries.js';
+import { writeOpening } from '#lib/server/ai/index.js';
+import { openableFacts } from '#lib/server/research/facts.js';
+import { normalizeDomain, parsePublicUrl } from '#lib/server/research/safe-url.js';
+import { addPeople } from '#lib/server/db/queries.js';
+import { fill, firstName } from '#lib/template.js';
+
+export class PipelineError extends Error {}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+
+export async function decide(id: number, decision: 'kept' | 'skipped'): Promise<void> {
+	const done = await db
+		.update(startups)
+		.set({ status: decision, decidedAt: new Date(), lastError: null })
+		.where(and(eq(startups.id, id), eq(startups.status, 'new')))
+		.returning({ id: startups.id });
+	if (done.length === 0) throw new PipelineError('That startup was already decided.');
+}
+
+/** Puts a decided startup back to new. Its unsent drafts go; a sent email blocks the undo. */
+export async function undoDecision(id: number): Promise<void> {
+	await db.transaction(async (tx) => {
+		const people = await tx
+			.select({ id: contacts.id })
+			.from(contacts)
+			.where(eq(contacts.startupId, id));
+		const ids = people.map((c) => c.id);
+		if (ids.length > 0) {
+			const own = await tx
+				.select({ status: emails.status })
+				.from(emails)
+				.where(inArray(emails.contactId, ids));
+			if (own.some((e) => e.status !== 'draft' && e.status !== 'rejected'))
+				throw new PipelineError(
+					'An email to this startup was already sent, so this cannot be undone.'
+				);
+			await tx.delete(emails).where(inArray(emails.contactId, ids));
+		}
+		const done = await tx
+			.update(startups)
+			.set({ status: 'new', decidedAt: null, lastError: null })
+			.where(
+				and(
+					eq(startups.id, id),
+					inArray(startups.status, ['kept', 'skipped', 'drafted', 'needs_fact'])
+				)
+			)
+			.returning({ id: startups.id });
+		if (done.length === 0) throw new PipelineError('Nothing to undo for that startup.');
+	});
+}
+
+/** Facts the opening may use, best first. Trivia (batch, founding story, user count) is left out. */
+async function factsFor(startupId: number) {
+	const rows = await db
+		.select({ id: facts.id, text: facts.text, quote: facts.quote, kind: facts.kind })
+		.from(facts)
+		.where(eq(facts.startupId, startupId));
+	return openableFacts(rows);
+}
+
+/** A fact the user pasted with its source, for a startup that needs a better fact. */
+export async function addFact(
+	startupId: number,
+	input: { text: string; sourceUrl: string; kind: Exclude<FactKind, 'trivia'> }
+): Promise<void> {
+	let source: URL;
+	try {
+		source = parsePublicUrl(input.sourceUrl);
+	} catch (e) {
+		throw new PipelineError(message(e));
+	}
+	const [startup] = await db
+		.select({ status: startups.status })
+		.from(startups)
+		.where(eq(startups.id, startupId));
+	if (startup?.status !== 'needs_fact')
+		throw new PipelineError('Only a startup that needs a better fact takes a pasted one.');
+	// The user's own words are the supporting sentence: there is no page text to match.
+	await db.insert(facts).values({
+		startupId,
+		text: input.text,
+		quote: input.text,
+		sourceUrl: source.href,
+		sourceName: 'Added by you',
+		kind: input.kind
+	});
+	await db
+		.update(startups)
+		.set({ status: 'kept', lastError: null })
+		.where(eq(startups.id, startupId));
+}
+
+/**
+ * With no openable fact there is no draft: the startup is marked needs_fact, shown as "needs a
+ * better fact" (AGENTS.md 7). AI failures are saved on the startup and shown.
+ */
+export type DraftOutcome =
+	| { status: 'needs_fact' }
+	| { status: 'failed'; error: string }
+	| { status: 'drafted'; model: string; requests: number; fallback: string | null };
+
+/** Writes the first draft to one chosen person: an email, or a LinkedIn note when there is no email. */
+export async function writeDraft(
+	contactId: number,
+	channel: 'email' | 'linkedin' = 'email'
+): Promise<DraftOutcome> {
+	const [row] = await db
+		.select({ contact: contacts, startup: startups })
+		.from(contacts)
+		.innerJoin(startups, eq(contacts.startupId, startups.id))
+		.where(eq(contacts.id, contactId));
+	if (!row) throw new PipelineError('That person no longer exists.');
+	const { contact, startup } = row;
+	if (!['kept', 'needs_fact', 'drafted'].includes(startup.status))
+		throw new PipelineError('Keep the startup first.');
+	const startupId = startup.id;
+	const already = await db
+		.select({ id: emails.id })
+		.from(emails)
+		.where(eq(emails.contactId, contactId));
+	if (already.length > 0) throw new PipelineError(`There is already a draft for ${contact.name}.`);
+	const found = await factsFor(startupId);
+	if (found.length === 0) {
+		await db
+			.update(startups)
+			.set({ status: 'needs_fact', lastError: null })
+			.where(eq(startups.id, startupId));
+		return { status: 'needs_fact' };
+	}
+
+	const settings = await getSettingsRow();
+	let result;
+	try {
+		result = await writeOpening({
+			company: startup.name,
+			facts: found,
+			skills: settings.skillsSummary,
+			template: channel === 'email' ? settings.bodyTemplate : settings.linkedinTemplate
+		});
+	} catch (e) {
+		await db
+			.update(startups)
+			.set({ lastError: message(e) })
+			.where(eq(startups.id, startupId));
+		return { status: 'failed', error: message(e) };
+	}
+
+	await db.transaction(async (tx) => {
+		const existing = await tx
+			.select({ id: emails.id })
+			.from(emails)
+			.where(eq(emails.contactId, contactId));
+		if (existing.length > 0) return; // a double click wrote it already
+		await tx.insert(emails).values({
+			contactId,
+			channel,
+			subject:
+				channel === 'email'
+					? fill(settings.subjectTemplate, {
+							firstName: firstName(contact.name),
+							company: startup.name
+						})
+					: '',
+			opening: result.data.opening,
+			factQuotes: Object.fromEntries(result.data.uses.map((u) => [String(u.factId), u.words])),
+			openingModel: result.model
+		});
+		await tx
+			.update(startups)
+			.set({ status: 'drafted', lastError: null })
+			.where(eq(startups.id, startupId));
+	});
+	return {
+		status: 'drafted',
+		model: result.model,
+		requests: result.requests,
+		fallback: result.fallback
+	};
+}
+
+/** "Rewrite opening": a fresh AI opening for a draft, saved on it. */
+export async function rewriteOpening(emailId: number, current: string) {
+	const [row] = await db
+		.select({ email: emails, startup: startups })
+		.from(emails)
+		.innerJoin(contacts, eq(emails.contactId, contacts.id))
+		.innerJoin(startups, eq(contacts.startupId, startups.id))
+		.where(eq(emails.id, emailId));
+	if (!row || row.email.status !== 'draft')
+		throw new PipelineError('Only a draft can be rewritten.');
+	const found = await factsFor(row.startup.id);
+	if (found.length === 0)
+		throw new PipelineError('This startup has no fact good enough to open an email with.');
+	const settings = await getSettingsRow();
+	const result = await writeOpening({
+		company: row.startup.name,
+		facts: found,
+		skills: settings.skillsSummary,
+		template: row.email.channel === 'email' ? settings.bodyTemplate : settings.linkedinTemplate,
+		avoid: current.trim() || row.email.opening
+	});
+	const factQuotes = Object.fromEntries(result.data.uses.map((u) => [String(u.factId), u.words]));
+	await db
+		.update(emails)
+		.set({ opening: result.data.opening, factQuotes, openingModel: result.model })
+		.where(and(eq(emails.id, emailId), eq(emails.status, 'draft')));
+	return {
+		opening: result.data.opening,
+		factQuotes,
+		model: result.model,
+		fallback: result.fallback
+	};
+}
+
+/** "Add website": typed by the user, so it is trusted as the company's site. */
+export async function setWebsite(startupId: number, website: string): Promise<void> {
+	let domain: string;
+	try {
+		domain = normalizeDomain(website);
+	} catch (e) {
+		throw new PipelineError(message(e));
+	}
+	const [taken] = await db
+		.select({ id: startups.id, name: startups.name })
+		.from(startups)
+		.where(eq(startups.domain, domain));
+	if (taken && taken.id !== startupId)
+		throw new PipelineError(`${domain} already belongs to ${taken.name} in your list.`);
+	await db.update(startups).set({ domain }).where(eq(startups.id, startupId));
+}
+
+/** A person the user adds by hand. A LinkedIn link must be a linkedin.com/in/ profile. */
+export async function addPerson(
+	startupId: number,
+	p: { name: string; role: string; linkedinUrl: string }
+): Promise<void> {
+	const link = p.linkedinUrl.trim();
+	if (link && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(link))
+		throw new PipelineError('The LinkedIn link should look like https://www.linkedin.com/in/name.');
+	await addPeople(
+		db,
+		startupId,
+		[{ name: p.name, role: p.role, linkedinUrl: link || null, isFounder: /founder/i.test(p.role) }],
+		'manual'
+	);
+}
+
+/** "Add email myself". Never marked verified. */
+export async function setEmailByHand(contactId: number, email: string): Promise<void> {
+	const done = await db
+		.update(contacts)
+		.set({
+			email,
+			emailSource: 'Added by you',
+			verification: 'unverified',
+			revealStatus: 'found',
+			revealError: null
+		})
+		.where(and(eq(contacts.id, contactId), ne(contacts.revealStatus, 'searching')))
+		.returning({ id: contacts.id });
+	if (done.length === 0) throw new PipelineError('A search for this person is still running.');
+}

@@ -1,44 +1,62 @@
 import { expect, test, type Page } from '@playwright/test';
+import { resetSampleData } from './reset';
+
+test.beforeEach(resetSampleData);
 
 const title = (page: Page) => page.locator('#draft-title');
-const approve = (page: Page) => page.getByRole('button', { name: 'Approve (practice)' });
+const openGmail = (page: Page) => page.getByRole('link', { name: /Open in Gmail/ });
+const openGmailOff = (page: Page) => page.getByRole('button', { name: 'Open in Gmail' });
 const draftCount = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
 
-test('approve opens a dialog, saves in practice mode, stamps, then opens the next draft', async ({
-	page
+test('Open in Gmail fills To, Subject and body; "Yes, sent" moves it to Track replies', async ({
+	page,
+	context
 }) => {
+	// Never reach the real Gmail: the compose tab is stopped before it loads.
+	await context.route('https://mail.google.com/**', (r) => r.abort());
 	await page.goto('/review');
 	await expect(title(page)).toHaveText('Rhea Castellan, Co-founder and CTO at Brightfold');
 	await expect(draftCount(page, 'Draft 1 of 3')).toBeVisible();
-	await approve(page).click();
 
-	const dialog = page.getByRole('dialog');
-	await expect(dialog).toContainText('rhea.castellan@example.com');
-	await expect(dialog).toContainText('Internship at Brightfold');
-	await expect(dialog).toContainText('only saved, not sent');
-	await dialog.getByRole('button', { name: 'Approve (practice)' }).click();
+	const href = (await openGmail(page).getAttribute('href')) ?? '';
+	const q = new URL(href).searchParams;
+	expect(q.get('to')).toBe('rhea.castellan@example.com');
+	expect(q.get('su')).toBe('Internship at Brightfold');
+	expect(q.get('body')).toContain('Hi Rhea,');
 
-	await expect(page.getByText('Saved, not sent.', { exact: true })).toBeVisible();
-	await expect(page.locator('.review-stamp')).toHaveText('Approved');
+	const popup = context.waitForEvent('page');
+	await openGmail(page).click();
+	await (await popup).close();
+	await expect(page.getByText('Did you send it?', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Yes, sent' }).click();
+
+	await expect(page.getByText('Marked as sent.', { exact: true })).toBeVisible();
+	await expect(page.locator('.review-stamp')).toHaveText('Sent');
 	await expect(title(page)).toContainText('Otterbase');
 	await expect(draftCount(page, 'Draft 1 of 2')).toBeVisible();
+
+	await page.goto('/pipeline');
+	const sent = page.getByRole('region', { name: /Sent/ });
+	await expect(sent.getByText('Brightfold')).toBeVisible();
+	await sent.getByLabel('Move to').selectOption('replied');
+	await expect(page.getByRole('region', { name: /Replied/ }).getByText('Brightfold')).toBeVisible();
 });
 
-test('an unverified address needs the tick before Approve', async ({ page }) => {
+test('an unverified address needs the tick before Open in Gmail', async ({ page }) => {
 	await page.goto('/review');
 	await page.getByRole('button', { name: /Otterbase/ }).click();
 	await expect(title(page)).toHaveText('Tomas Ferreira, Engineering lead at Otterbase');
-	await expect(page.getByText('Email not verified', { exact: true })).toBeVisible();
-	await expect(approve(page)).toBeDisabled();
+	await expect(page.getByText('Not verified', { exact: true }).last()).toBeVisible();
+	await expect(openGmailOff(page)).toBeDisabled();
 
 	await page.getByLabel('I know this address is not verified').check();
-	await expect(approve(page)).toBeEnabled();
+	await expect(openGmail(page)).toBeVisible();
 });
 
 test('typing a different address also needs the tick', async ({ page }) => {
 	await page.goto('/review');
 	await page.getByLabel('To', { exact: true }).fill('someone.else@example.com');
-	await expect(approve(page)).toBeDisabled();
+	await expect(openGmailOff(page)).toBeDisabled();
 	await expect(page.getByLabel('I know this address is not verified')).toBeVisible();
 });
 
@@ -54,7 +72,9 @@ test('reject removes the draft and Undo brings it back', async ({ page }) => {
 	await expect(draftCount(page, 'Draft 1 of 3')).toBeVisible();
 });
 
-test('rewriting an edited opening asks first and can be restored', async ({ page }) => {
+test('rewriting an edited opening asks first, and a failed rewrite keeps my words', async ({
+	page
+}) => {
 	await page.goto('/review');
 	const opening = page.getByLabel('Opening, written by AI');
 	await opening.fill('My own opening.');
@@ -63,16 +83,23 @@ test('rewriting an edited opening asks first and can be restored', async ({ page
 		page.getByText('You edited this opening. A rewrite replaces your words.', { exact: true })
 	).toBeVisible();
 	await page.getByRole('button', { name: 'Rewrite anyway' }).click();
-	await expect(opening).not.toHaveValue('My own opening.');
-
-	await page.getByRole('button', { name: 'Restore previous' }).click();
+	// The tests run with no AI connected, so the rewrite fails visibly and nothing is lost.
+	await expect(page.getByText(/No AI is connected/)).toBeVisible();
 	await expect(opening).toHaveValue('My own opening.');
+});
+
+test('drafts list marks addresses that are not verified', async ({ page }) => {
+	await page.goto('/review');
+	const otterbase = page.getByRole('button', { name: /Otterbase/ });
+	await expect(otterbase).toContainText('Not verified');
+	await expect(page.getByRole('button', { name: /Brightfold/ })).not.toContainText('Not verified');
 });
 
 test('body edits stay in that email, never the template', async ({ page }) => {
 	await page.goto('/review');
 	const body = page.getByLabel('Body');
 	const template = await body.inputValue();
+	expect(template).toContain('final-year student');
 	await body.fill('Edited only here.');
 	await page.getByRole('button', { name: /Saltwire/ }).click();
 	await expect(body).toHaveValue(template);

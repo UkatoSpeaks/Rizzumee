@@ -4,7 +4,15 @@ declare global {
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
-		// interface PageData {}
+		interface PageData {
+			/** Counts for the nav, from the root layout load. null when the database is down. */
+			nav?: {
+				toCheck: number;
+				draftsWaiting: number;
+				waitingReply: number;
+				sendsLeft: number;
+			} | null;
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

@@ -2,7 +2,10 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Mark from './Mark.svelte';
-	import { app, settings } from '#lib/state/app.svelte.js';
+
+	// Counts come from the layout load; null when the database is down.
+	const nav = $derived(page.data.nav ?? null);
+	const sendsLeft = $derived(nav?.sendsLeft ?? 0);
 
 	// The workflow, in the order the owner works through it. A count shows only when something waits.
 	const steps = $derived([
@@ -10,36 +13,27 @@
 			n: 1,
 			href: resolve('/today'),
 			label: 'Pick startups',
-			count: app.undecided.length,
-			soon: false
+			count: nav?.toCheck ?? 0
 		},
 		{
 			n: 2,
 			href: resolve('/review'),
 			label: 'Check emails',
-			count: app.draftsWaiting,
-			soon: false
+			count: nav?.draftsWaiting ?? 0
 		},
-		{ n: 3, href: resolve('/pipeline'), label: 'Track replies', count: 0, soon: true }
+		{ n: 3, href: resolve('/pipeline'), label: 'Track replies', count: nav?.waitingReply ?? 0 }
 	]);
 	const extras = [
-		{ href: resolve('/stats'), label: 'Stats', soon: true },
-		{ href: resolve('/settings'), label: 'Settings', soon: true }
+		{ href: resolve('/stats'), label: 'Stats' },
+		{ href: resolve('/settings'), label: 'Settings' }
 	];
 
 	const isCurrent = (href: string) => page.url.pathname.startsWith(href);
 
-	let tipOpen = $state(false);
-	let tipBox = $state<HTMLElement | null>(null);
-	// Touch browsers may not focus a tapped button, so blur alone cannot close the tip.
-	const closeTipOutside = (e: PointerEvent) => {
-		if (tipOpen && tipBox && !tipBox.contains(e.target as Node)) tipOpen = false;
-	};
 	let menuOpen = $state(false);
 	$effect(() => {
 		void page.url.pathname;
 		menuOpen = false;
-		tipOpen = false;
 	});
 </script>
 
@@ -63,13 +57,12 @@
 		{#if compact}
 			<!-- Phones: no room for a pill beside the label, so the count reads as words below it. -->
 			<span class="text-label text-muted">
-				{#if step.count > 0}<span class="tnum">{step.count}</span> waiting{:else if step.soon}Soon{/if}
+				{#if step.count > 0}<span class="tnum">{step.count}</span> waiting{/if}
 			</span>
 		{:else}
 			{#if step.count > 0}
 				<span class="count tnum">{step.count}<span class="sr-only"> waiting</span></span>
 			{/if}
-			{#if step.soon}<span class="text-label text-muted">Soon</span>{/if}
 		{/if}
 	</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -84,13 +77,10 @@
 			class="flex items-center gap-1.5 text-sm text-muted hover:text-ink hover:underline aria-[current=page]:font-medium aria-[current=page]:text-ink"
 		>
 			{link.label}
-			{#if link.soon}<span class="text-label">Soon</span>{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/each}
 {/snippet}
-
-<svelte:window onpointerdown={closeTipOutside} />
 
 <header class="border-b">
 	<div class="relative mx-auto flex h-14 w-full max-w-app items-center gap-6 border-x px-4 lg:px-8">
@@ -115,45 +105,15 @@
 				{@render extraLinks()}
 			</nav>
 
-			<p class="text-sm whitespace-nowrap max-sm:hidden">
-				{#if app.sendsLeft > 0}
-					<span class="tnum font-medium">{app.sendsLeft}</span>
-					{app.sendsLeft === 1 ? 'send left' : 'sends left'}
-				{:else}
-					<span class="font-medium">No sends left</span>
-				{/if}
-			</p>
-
-			{#if settings.dryRun}
-				<!-- Hover, focus or tap explains it; Escape hides it (WCAG 1.4.13). -->
-				<div
-					bind:this={tipBox}
-					class="relative"
-					role="presentation"
-					onmouseenter={() => (tipOpen = true)}
-					onmouseleave={() => (tipOpen = false)}
-				>
-					<button
-						type="button"
-						class="h-8 rounded-full border border-line-strong px-3 text-sm font-medium whitespace-nowrap"
-						aria-describedby="practice-tip"
-						onfocus={() => (tipOpen = true)}
-						onblur={() => (tipOpen = false)}
-						onclick={() => (tipOpen = true)}
-						onkeydown={(e) => e.key === 'Escape' && (tipOpen = false)}
-					>
-						Practice mode
-					</button>
-					<p
-						id="practice-tip"
-						role="tooltip"
-						class="absolute top-full right-0 z-50 mt-2 w-64 rounded-panel border border-ink bg-paper px-3 py-2 text-sm {tipOpen
-							? ''
-							: 'hidden'}"
-					>
-						Nothing is really sent. Approved emails are only saved.
-					</p>
-				</div>
+			{#if nav}
+				<p class="text-sm whitespace-nowrap max-sm:hidden">
+					{#if sendsLeft > 0}
+						<span class="tnum font-medium">{sendsLeft}</span>
+						{sendsLeft === 1 ? 'email left today' : 'emails left today'}
+					{:else}
+						<span class="font-medium">No emails left today</span>
+					{/if}
+				</p>
 			{/if}
 
 			<details class="relative xl:hidden" bind:open={menuOpen}>
@@ -167,10 +127,12 @@
 					class="absolute top-full right-0 z-50 mt-2 grid w-48 gap-3 rounded-panel border border-ink bg-paper p-4"
 				>
 					{@render extraLinks()}
-					<p class="border-t pt-3 text-sm sm:hidden">
-						<span class="tnum font-medium">{app.sendsLeft}</span>
-						{app.sendsLeft === 1 ? 'send left' : 'sends left'} today
-					</p>
+					{#if nav}
+						<p class="border-t pt-3 text-sm sm:hidden">
+							<span class="tnum font-medium">{sendsLeft}</span>
+							{sendsLeft === 1 ? 'email left' : 'emails left'} today
+						</p>
+					{/if}
 				</nav>
 			</details>
 		</div>

@@ -5,11 +5,11 @@
 	const faqs = [
 		{
 			q: 'Does it ever send email on its own?',
-			a: 'No. Every email waits for you to approve that exact text, and there is no approve all button. Dry run is on by default, so approved emails are logged, not sent, until you switch it off.'
+			a: 'Never. Rizzume does not send email or read your mailbox. It opens a filled-in Gmail window, and you press Send yourself.'
 		},
 		{
 			q: 'How does it find the founder’s email?',
-			a: 'It looks for a publicly listed work email first, then asks finders like Hunter and GetProspect within their free credits. It never guesses an address and calls it verified. You can always paste one yourself.'
+			a: 'Only when you press Reveal email. It checks the startup’s own site first, then Skrapp and two Apify finders, inside their free tiers. It never guesses an address and calls it verified. You can always paste one yourself.'
 		},
 		{
 			q: 'Where do the startups come from?',
