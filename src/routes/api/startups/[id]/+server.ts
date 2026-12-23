@@ -3,9 +3,11 @@ import { z } from 'zod';
 import {
 	addFact,
 	addPerson,
+	bringBack,
 	decide,
 	PipelineError,
 	rejectWebsiteGuess,
+	removeStartup,
 	setWebsite,
 	undoDecision
 } from '#lib/server/pipeline/draft.js';
@@ -19,7 +21,9 @@ import { researchExisting } from '#lib/server/research/index.js';
 import type { RequestHandler } from './$types';
 
 const input = z.discriminatedUnion('action', [
-	z.object({ action: z.enum(['keep', 'skip', 'undo', 'research', 'reject_website']) }),
+	z.object({
+		action: z.enum(['keep', 'skip', 'undo', 'remove', 'bring_back', 'research', 'reject_website'])
+	}),
 	z.object({
 		action: z.literal('add_fact'),
 		text: z.string().trim().min(10, 'Write the fact in a sentence.').max(300),
@@ -69,6 +73,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		else if (body.action === 'skip') await decide(id, 'skipped');
 		else if (body.action === 'keep') await decide(id, 'kept');
 		else if (body.action === 'undo') await undoDecision(id);
+		else if (body.action === 'remove') await removeStartup(id);
+		else if (body.action === 'bring_back') await bringBack(id);
 		else if (body.action === 'reject_website') await rejectWebsiteGuess(id);
 		else {
 			if (body.action === 'set_website') await setWebsite(id, body.website);

@@ -42,8 +42,9 @@
 	const decisions = $derived(
 		Object.fromEntries(decided.map((s) => [s.id, decisionOf(s) as Decision]))
 	);
-	const kept = $derived(decided.filter((s) => decisions[s.id] === 'kept'));
-	const skipped = $derived(decided.filter((s) => decisions[s.id] === 'skipped'));
+	// Your startups never depend on the date: a startup kept yesterday still shows today.
+	const saved = $derived(isEmptyPreview ? [] : data.saved);
+	const skipped = $derived(isEmptyPreview ? [] : data.skipped);
 	const hasStartups = $derived(all.length > 0);
 	const draftsWaiting = $derived(page.data.nav?.draftsWaiting ?? 0);
 
@@ -64,8 +65,8 @@
 		};
 	});
 
-	// After the next step: drafts waiting, else the first kept startup without a draft.
-	const nextKept = $derived(kept.find((s) => s.status === 'kept') ?? null);
+	// After the next step: drafts waiting, else the saved startup closest to sending without a draft.
+	const nextKept = $derived(saved.find((s) => s.status === 'kept') ?? null);
 
 	// -1 when Skip sends the clipping away to the left, 0 to just fade (picking, Undo).
 	let exitDir = $state<-1 | 0>(0);
@@ -256,6 +257,17 @@
 		}
 	}
 
+	async function listAction(id: string, action: 'remove' | 'bring_back'): Promise<string | null> {
+		problem = '';
+		try {
+			return await post(id, { action });
+		} catch {
+			return 'Could not save. Check that the app is running.';
+		} finally {
+			await invalidateAll();
+		}
+	}
+
 	function move(dir: 1 | -1) {
 		exitDir = 0;
 		pickedId = stepThrough(
@@ -379,30 +391,35 @@
 						</div>
 					{:else}
 						<div class="max-w-[40rem]">
-							{#if hasStartups}
-								<h2 class="heading-panel">All checked for today.</h2>
-								{#if draftsWaiting > 0}
-									<p class="mt-3 text-lg">Next, check the emails that are waiting for you.</p>
-									<Button href={resolve('/review')} variant="primary" class="mt-6">
-										Check emails <span class="tnum">({draftsWaiting})</span>
-									</Button>
-								{:else if nextKept}
-									<p class="mt-3 text-lg">Next, choose who to write to at {nextKept.name}.</p>
-									<Button
-										href={resolve('/startups/[id]', { id: nextKept.id })}
-										variant="primary"
-										class="mt-6"
-									>
-										Open {nextKept.name}
-									</Button>
-								{:else}
-									<p class="mt-3 text-lg">Look for more in today’s funding news.</p>
-									<Button variant="primary" class="mt-6" onclick={findNew} disabled={finding}>
-										{finding ? 'Checking…' : 'Find new startups'}
-									</Button>
-								{/if}
+							<h2 class="heading-panel">
+								{saved.length > 0
+									? 'Nothing new today.'
+									: hasStartups
+										? 'All checked for today.'
+										: 'No new startups yet.'}
+							</h2>
+							{#if saved.length > 0}
+								<p class="mt-3 text-lg">
+									You have <span class="tnum">{saved.length}</span> saved {saved.length === 1
+										? 'startup'
+										: 'startups'}.
+								</p>
+							{/if}
+							{#if draftsWaiting > 0}
+								<p class="mt-3 text-lg">Next, check the emails that are waiting for you.</p>
+								<Button href={resolve('/review')} variant="primary" class="mt-6">
+									Check emails <span class="tnum">({draftsWaiting})</span>
+								</Button>
+							{:else if nextKept}
+								<p class="mt-3 text-lg">Next, carry on with {nextKept.name}.</p>
+								<Button
+									href={resolve('/startups/[id]', { id: nextKept.id })}
+									variant="primary"
+									class="mt-6"
+								>
+									Open {nextKept.name}
+								</Button>
 							{:else}
-								<h2 class="heading-panel">No new startups yet.</h2>
 								<p class="mt-3 text-lg">Find some in today’s funding news.</p>
 								<Button variant="primary" class="mt-6" onclick={findNew} disabled={finding}>
 									{finding ? 'Checking…' : 'Find new startups'}
@@ -453,20 +470,20 @@
 					{/if}
 				</section>
 
-				{#if hasStartups}
-					<aside class="min-w-0 lg:col-span-4" aria-label="Your other startups today">
-						<StartupList
-							next={others}
-							{kept}
-							{skipped}
-							onselect={(id: string) => {
-								exitDir = 0;
-								pickedId = id;
-							}}
-							onaddfact={addFact}
-						/>
-					</aside>
-				{/if}
+				<aside class="min-w-0 lg:col-span-4" aria-label="Your startups">
+					<StartupList
+						next={others}
+						{saved}
+						{skipped}
+						onremove={(id: string) => listAction(id, 'remove')}
+						onbringback={(id: string) => listAction(id, 'bring_back')}
+						onselect={(id: string) => {
+							exitDir = 0;
+							pickedId = id;
+						}}
+						onaddfact={addFact}
+					/>
+				</aside>
 			{/if}
 		</div>
 	</div>

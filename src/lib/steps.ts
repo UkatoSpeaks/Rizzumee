@@ -25,6 +25,30 @@ export function currentStep(s: {
 	return 'email';
 }
 
+/** A saved startup's next step on Pick startups: drafting adds "check" and "fact" after step 4. */
+export type SavedStep = StepId | 'fact' | 'check';
+
+export const SAVED_STEP_LABEL: Record<SavedStep, string> = {
+	check: 'Check email',
+	fact: 'Add a fact',
+	email: 'Get email',
+	role: 'Choose role',
+	person: 'Choose person',
+	website: 'Add website'
+};
+// Closest to sending first: the label order above.
+const SAVED_ORDER = Object.keys(SAVED_STEP_LABEL) as SavedStep[];
+
+export function savedStep(s: Parameters<typeof currentStep>[0] & { status: string }): SavedStep {
+	if (s.status === 'drafted') return 'check';
+	if (s.status === 'needs_fact') return 'fact';
+	return currentStep(s);
+}
+
+/** Your startups, closest to sending first; the list's own order breaks ties (sort is stable). */
+export const bySending = <T extends Parameters<typeof savedStep>[0]>(list: T[]): T[] =>
+	[...list].sort((a, b) => SAVED_ORDER.indexOf(savedStep(a)) - SAVED_ORDER.indexOf(savedStep(b)));
+
 /** A step the user asked for (`?step=` or "Change") opens only once the steps before it are done. */
 export function openStep(asked: StepId | null, current: StepId): StepId {
 	if (!asked) return current;

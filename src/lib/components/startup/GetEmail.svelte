@@ -53,7 +53,7 @@
 			const out = await post(`/api/contacts/${person.id}`, { action: 'draft', channel });
 			if (out.status === 'needs_fact') {
 				note =
-					'Nothing saved about them is good enough to open with. Add a fact on Pick startups, under Kept today.';
+					'Nothing saved about them is good enough to open with. Add a fact on Pick startups, under Your startups.';
 				return;
 			}
 			await goto(resolve('/review'));

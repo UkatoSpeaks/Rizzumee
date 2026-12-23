@@ -1,5 +1,18 @@
 // Reads and writes that pages need. Email status changes live in lib/server/mail and pipeline.
-import { and, asc, count, desc, eq, gte, inArray, isNull, or } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNull,
+	ne,
+	notExists,
+	notInArray,
+	or
+} from 'drizzle-orm';
 import { DEFAULT_BODY, DEFAULT_ROLE, DEFAULT_SUBJECT } from '#lib/template.js';
 import type {
 	Card,
@@ -17,6 +30,7 @@ import { followUpDue, TRACK_STATUSES } from '#lib/server/mail/status.js';
 import { linkedinSearch } from '#lib/server/funding/match.js';
 import { personRank, type NewStartupRecord } from '#lib/server/research/run.js';
 import { calculateScore } from '#lib/server/pipeline/score.js';
+import { bySending } from '#lib/steps.js';
 import { db } from './index';
 import { contacts, emails, facts, settings, startups } from './schema';
 
@@ -51,9 +65,17 @@ export async function saveSettings(values: Partial<Omit<SettingsRow, 'id'>>): Pr
 	await db.update(settings).set(values).where(eq(settings.id, 1));
 }
 
+// A removed startup keeps its drafts for Undo, but they leave Check emails.
+const waitingDraft = and(eq(emails.status, 'draft'), ne(startups.status, 'skipped'));
+
 export async function navCounts() {
 	const [s] = await db.select({ n: count() }).from(startups).where(eq(startups.status, 'new'));
-	const [d] = await db.select({ n: count() }).from(emails).where(eq(emails.status, 'draft'));
+	const [d] = await db
+		.select({ n: count() })
+		.from(emails)
+		.innerJoin(contacts, eq(emails.contactId, contacts.id))
+		.innerJoin(startups, eq(contacts.startupId, startups.id))
+		.where(waitingDraft);
 	const [t] = await db.select({ n: count() }).from(emails).where(eq(emails.status, 'sent'));
 	const limit = (await getSettingsRow()).dailyLimit;
 	return {
@@ -109,6 +131,35 @@ export async function startupsForToday(now = new Date()): Promise<Startup[]> {
 		.from(startups)
 		.where(or(eq(startups.status, 'new'), gte(startups.decidedAt, kolkataDayStart(now))))
 		.orderBy(desc(startups.score), asc(startups.id));
+	return rows.map(toStartup);
+}
+
+/** Every kept startup until an email to it is sent or the user removes it. Never by date. */
+export async function yourStartups(): Promise<Startup[]> {
+	const sent = db
+		.select({ id: emails.id })
+		.from(emails)
+		.innerJoin(contacts, eq(emails.contactId, contacts.id))
+		.where(
+			and(eq(contacts.startupId, startups.id), notInArray(emails.status, ['draft', 'rejected']))
+		);
+	const rows = await db
+		.select()
+		.from(startups)
+		.where(and(inArray(startups.status, ['kept', 'drafted', 'needs_fact']), notExists(sent)))
+		.orderBy(desc(startups.score), asc(startups.id));
+	return bySending(rows.map(toStartup));
+}
+
+/** Skipped and removed startups, latest first, for "Bring back". */
+export async function skippedStartups(): Promise<Startup[]> {
+	// shortcut: only the latest 50 show, page it if older skips are ever needed.
+	const rows = await db
+		.select()
+		.from(startups)
+		.where(eq(startups.status, 'skipped'))
+		.orderBy(desc(startups.decidedAt), asc(startups.id))
+		.limit(50);
 	return rows.map(toStartup);
 }
 
@@ -302,7 +353,7 @@ export async function draftsWaiting(): Promise<Draft[]> {
 		.from(emails)
 		.innerJoin(contacts, eq(emails.contactId, contacts.id))
 		.innerJoin(startups, eq(contacts.startupId, startups.id))
-		.where(eq(emails.status, 'draft'))
+		.where(waitingDraft)
 		.orderBy(asc(emails.createdAt), asc(emails.id));
 	if (rows.length === 0) return [];
 	const factRows = await db

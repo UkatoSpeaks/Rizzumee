@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bestPerson,
+	bySending,
 	currentStep,
 	linkedinCompanySearch,
 	openStep,
@@ -28,6 +29,32 @@ describe('startup page steps', () => {
 		expect(openStep('website', 'role')).toBe('website');
 		expect(openStep('email', 'person')).toBe('person');
 		expect(openStep(null, 'role')).toBe('role');
+	});
+});
+
+describe('your startups', () => {
+	it('puts the startups closest to sending first', () => {
+		const s = (name: string, status: string, domain: string | null, chosen: number | null) => ({
+			name,
+			status,
+			domain,
+			chosenContactId: chosen,
+			pitchRole: chosen ? 'AI Engineer Intern' : null
+		});
+		const sorted = bySending([
+			s('NoSite', 'kept', null, null),
+			s('NoPerson', 'kept', 'a.ai', null),
+			s('Drafted', 'drafted', 'b.ai', 1),
+			s('Ready', 'kept', 'c.ai', 1),
+			s('NeedsFact', 'needs_fact', 'd.ai', 1)
+		]);
+		expect(sorted.map((x) => x.name)).toEqual([
+			'Drafted',
+			'NeedsFact',
+			'Ready',
+			'NoPerson',
+			'NoSite'
+		]);
 	});
 });
 

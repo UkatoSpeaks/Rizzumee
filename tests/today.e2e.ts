@@ -13,6 +13,7 @@ test('the tab is called Pick startups and a decision survives a reload', async (
 	await expect(page.locator('#focus-name')).not.toHaveText(headline);
 
 	await page.reload();
+	await page.locator('aside summary', { hasText: 'Skipped' }).click();
 	await expect(page.locator('aside').getByText(company)).toBeVisible();
 	await expect(page.locator('#focus-name')).not.toHaveText(headline);
 
@@ -95,7 +96,7 @@ test('a kept startup opens its page, which walks through the steps and spends no
 	await page.getByRole('button', { name: /Change choose who to write to/ }).click();
 	await expect(page.getByRole('button', { name: 'Write to Asha' })).toBeVisible();
 	await page.goto('/today');
-	await expect(page.getByRole('link', { name: 'Next: get their email' })).toHaveAttribute(
+	await expect(page.getByRole('link', { name: 'Get email' })).toHaveAttribute(
 		'href',
 		/\/startups\/\d+\?step=email$/
 	);
@@ -173,6 +174,40 @@ test('a startup without a website is noted on the clipping and asked for after K
 		expect(row.website_rejected).toEqual(['greenaero.example']);
 	} finally {
 		await sql`delete from startups where name_key = 'e2egreenaero'`;
+		await sql.end();
+	}
+});
+
+test('a startup kept yesterday stays in Your startups, and Remove, Undo and Bring back work', async ({
+	page
+}) => {
+	const { default: postgres } = await import('postgres');
+	const { testDatabaseUrl } = await import('./test-db');
+	const sql = postgres(testDatabaseUrl(), { max: 1 });
+	try {
+		await sql`delete from startups where name_key in ('e2eincore', 'e2ezoomedo')`;
+		await sql`insert into startups (name, name_key, round, status, decided_at) values
+			('InCore E2E', 'e2eincore', 'Seed', 'kept', now() - interval '1 day'),
+			('Zoomedo E2E', 'e2ezoomedo', 'Pre-seed', 'skipped', now() - interval '2 days')`;
+		await page.goto('/today');
+		const list = page.getByRole('region', { name: 'Your startups' });
+		const row = list.getByRole('listitem').filter({ hasText: 'InCore E2E' });
+		await expect(row.getByText('Seed')).toBeVisible();
+		await expect(row.getByRole('link', { name: 'Add website' })).toHaveAttribute(
+			'href',
+			/\/startups\/\d+\?step=website$/
+		);
+
+		await row.getByRole('button', { name: 'Remove InCore E2E' }).click();
+		await expect(row).toHaveCount(0);
+		await list.getByRole('button', { name: 'Undo' }).click();
+		await expect(row).toBeVisible();
+
+		await page.locator('summary', { hasText: 'Skipped' }).click();
+		await page.getByRole('button', { name: 'Bring back Zoomedo E2E' }).click();
+		await expect(list.getByRole('listitem').filter({ hasText: 'Zoomedo E2E' })).toBeVisible();
+	} finally {
+		await sql`delete from startups where name_key in ('e2eincore', 'e2ezoomedo')`;
 		await sql.end();
 	}
 });

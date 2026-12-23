@@ -36,6 +36,32 @@ export async function decide(id: number, decision: 'kept' | 'skipped'): Promise<
 	if (done.length === 0) throw new PipelineError('That startup was already decided.');
 }
 
+/** "Remove" from Your startups. Drafts and people stay, so Undo or "Bring back" loses nothing. */
+export async function removeStartup(id: number): Promise<void> {
+	const done = await db
+		.update(startups)
+		.set({ status: 'skipped', decidedAt: new Date() })
+		.where(and(eq(startups.id, id), inArray(startups.status, ['kept', 'drafted', 'needs_fact'])))
+		.returning({ id: startups.id });
+	if (done.length === 0) throw new PipelineError('That startup is not in your list.');
+}
+
+/** "Bring back" a skipped or removed startup to Your startups: drafted if a draft is waiting. */
+export async function bringBack(id: number): Promise<void> {
+	const [draft] = await db
+		.select({ id: emails.id })
+		.from(emails)
+		.innerJoin(contacts, eq(emails.contactId, contacts.id))
+		.where(and(eq(contacts.startupId, id), eq(emails.status, 'draft')))
+		.limit(1);
+	const done = await db
+		.update(startups)
+		.set({ status: draft ? 'drafted' : 'kept', decidedAt: new Date() })
+		.where(and(eq(startups.id, id), eq(startups.status, 'skipped')))
+		.returning({ id: startups.id });
+	if (done.length === 0) throw new PipelineError('That startup is not skipped.');
+}
+
 /** Puts a decided startup back to new. Its unsent drafts go; a sent email blocks the undo. */
 export async function undoDecision(id: number): Promise<void> {
 	await db.transaction(async (tx) => {

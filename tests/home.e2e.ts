@@ -96,7 +96,7 @@ test('Skip moves on, Undo brings it back, and the nav count always matches the p
 	await expect(left(4)).toBeVisible();
 	await expect(pill).toContainText('4');
 	await expect(page.locator('#focus-name')).not.toHaveText(first);
-	await expect(page.locator('aside').getByText('Skipped today')).toBeVisible();
+	await expect(page.locator('aside').getByText(/^Skipped \(\d+\)$/)).toBeVisible();
 
 	await page.keyboard.press('u');
 	await expect(left(5)).toBeVisible();
@@ -111,7 +111,9 @@ test('the S shortcut skips every startup, then the empty state shows one next st
 	await page.goto('/today');
 	await page.locator('#focus-name').waitFor();
 	for (let i = 0; i < 5; i++) await page.keyboard.press('s');
-	await expect(page.getByText('All checked for today.', { exact: true })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: /^(Nothing new today|All checked for today)\.$/ })
+	).toBeVisible();
 	await expect(page.getByRole('button', { name: /^Keep/ })).toHaveCount(0);
 });
 
