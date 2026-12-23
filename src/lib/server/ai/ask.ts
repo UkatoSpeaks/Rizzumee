@@ -1,10 +1,18 @@
 // Asks for JSON, validates it with Zod, retries once, falls back to the backup on a rate limit.
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
-import { LimitError } from './limits';
+import { DailyLimitError, LimitError } from './limits';
 import { ProviderError, RateLimitError, type Provider } from './providers';
 
-export class AiError extends Error {}
+export class AiError extends Error {
+	constructor(
+		message: string,
+		/** Every provider is out of free requests for today: retrying before tomorrow is pointless. */
+		readonly dailyLimit = false
+	) {
+		super(message);
+	}
+}
 
 export interface AiCache {
 	get(key: string): Promise<{ result: unknown; model: string } | null>;
@@ -64,6 +72,7 @@ export async function askJson<S extends z.ZodType>(
 	// Every model's problem is kept, so a working backup never hides why the main model failed.
 	const problems: string[] = [];
 	let requests = 0;
+	let allDaily = true;
 	for (const provider of ready) {
 		let tryBackup = false;
 		let problem = '';
@@ -80,6 +89,7 @@ export async function askJson<S extends z.ZodType>(
 			} catch (e) {
 				if (e instanceof LimitError || e instanceof RateLimitError || e instanceof ProviderError) {
 					if (e instanceof LimitError) requests--; // stopped by our own limiter: nothing was sent
+					if (!(e instanceof DailyLimitError)) allDaily = false;
 					problem = `${provider.id}: ${e.message}`;
 					tryBackup = true;
 					break;
@@ -105,9 +115,10 @@ export async function askJson<S extends z.ZodType>(
 				.map((i) => i.message)
 				.join('; ')}`;
 		}
+		if (!tryBackup) allDaily = false;
 		problems.push(problem);
 		// Invalid output twice is a real error, not something the backup should paper over.
 		if (!tryBackup) break;
 	}
-	throw new AiError(`The AI answer could not be used. ${problems.join('; ')}`);
+	throw new AiError(`The AI answer could not be used. ${problems.join('; ')}`, allDaily);
 }

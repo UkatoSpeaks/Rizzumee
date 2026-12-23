@@ -4,6 +4,7 @@
 	import { amountOf, daysAgo, formatDate } from '#lib/format.js';
 	import { sceneFor } from '#lib/today.js';
 	import SceneArt from './SceneArt.svelte';
+	import WebsiteFix from './WebsiteFix.svelte';
 
 	let { startup }: { startup: Startup } = $props();
 
@@ -51,13 +52,17 @@
 					class="font-medium underline underline-offset-4"
 					href={resolve('/startups/[id]', { id: startup.id })}
 				>
-					{startup.domain ? 'Open startup page' : 'Add website'}
+					Open startup page
 				</a>
 			</p>
 		</div>
 		<SceneArt {scene} class="absolute inset-x-0 bottom-0 aspect-[10/3] min-h-36 w-full" />
 		<div class="grain absolute inset-0 z-[5]"></div>
 	</div>
+
+	{#if !startup.domain && !startup.isSample}
+		<WebsiteFix {startup} />
+	{/if}
 
 	<div class="grid border-b sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
 		<div class="px-4 pt-5 sm:border-r sm:pb-5 lg:px-8">

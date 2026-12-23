@@ -22,8 +22,8 @@ funding feeds -> filter -> extract -> merge -> research (8 a day) -> KEEP -> cho
   -> REVEAL EMAIL -> draft -> user checks -> Open in Gmail (user sends) -> "Yes, sent" -> track replies by hand
 ```
 
-1. **Find:** read the official RSS feeds of Inc42, YourStory, Entrackr and TechCrunch (skip any that fail) on app open when the last check is over 6 hours old, and from "Find new startups". Filter headlines in code, then extract company, round, amount and founders with Gemini Flash-Lite. Every value needs a supporting sentence that code finds in the article. Keep pre-seed, seed, pre-Series A and Series A from the last 60 days. Merge duplicates by name key or domain.
-2. **Website:** only from the article's own links, and only when exactly one domain matches the company name. Otherwise the page shows "Add website". Never guess.
+1. **Find:** read the official RSS feeds of Inc42, YourStory, Entrackr and TechCrunch (skip any that fail) on app open when the last check is over 6 hours old, and from "Find new startups". Filter headlines in code and save new ones to a queue (`feed_items`). A background worker sends one article at a time, newest first, with only its relevant paragraphs, to Gemini Flash-Lite to extract company, round, amount, founders and what it does. Each startup is saved as soon as it is found. On a Gemini 503 it waits 30, 60, then 120 seconds before Groq; Groq calls are spaced using its rate-limit headers. The queue continues after a reload and stops at a daily limit. Every value needs a supporting sentence that code finds in the article. Keep pre-seed, seed, pre-Series A and Series A from the last 60 days. Merge duplicates by name key or domain.
+2. **Website:** from the article's own links when exactly one domain matches the company name. Otherwise: another saved article about the same round, then at most 8 likely addresses (name + .com, .ai, .in, .io, .co, .tech) read with the safe fetcher. A site is accepted only if its page shows the company name and a founder's name or what the article says it does. Name only: "Is this them?" with Yes / No. Nothing: "Needs website" with "Search Google" and a box to paste it. Never parked or for-sale domains. Once a website is set, research starts.
 3. **Research:** at most 8 startups a day, best score first: site, careers page and funding article. Facts keep their source URL and supporting sentence. People: founders first, then the team.
 4. **Person:** the user chooses. LinkedIn links come only from the startup's site or the article; otherwise "Find on LinkedIn" opens a LinkedIn search. The user can add a person by hand.
 5. **Reveal email:** only when the user presses it, for one person. See section 6.
@@ -89,18 +89,18 @@ tests/                browser tests
 
 ## 5. Data model
 
-| Table            | Holds                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------- |
-| `startups`       | name, name key, domain (null until confirmed), LinkedIn, round, amount, funded date, source, score, reasons, site emails, status |
-| `facts`          | startup, fact text, supporting sentence, source URL, kind, fetched date                                     |
-| `contacts`       | startup, name, role, LinkedIn, founder?, source, email, email source, verification, reveal status          |
-| `finder_lookups` | every finder answer (found, not found, error), cost, credits, Apify run id                                  |
-| `emails`         | contact, type (first / follow-up), channel (email / LinkedIn), subject, opening, body, to, status, sent at  |
-| `feed_items`     | feed articles already read, so they are never sent to the AI twice                                          |
-| `credit_usage`   | AI requests per provider, for the daily caps                                                                |
-| `do_not_contact` | email or domain, reason, date                                                                               |
-| `settings`       | templates, resume file name, daily limit, skills summary, finders switched off, last feed check             |
-| `ai_cache`       | hash of job and input, validated JSON result, model used                                                    |
+| Table            | Holds                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `startups`       | name, name key, domain (null until confirmed), LinkedIn, round, amount, funded date, source, score, reasons, site emails, website guess, rejected websites, status |
+| `facts`          | startup, fact text, supporting sentence, source URL, kind, fetched date                                                                                            |
+| `contacts`       | startup, name, role, LinkedIn, founder?, source, email, email source, verification, reveal status                                                                  |
+| `finder_lookups` | every finder answer (found, not found, error), cost, credits, Apify run id                                                                                         |
+| `emails`         | contact, type (first / follow-up), channel (email / LinkedIn), subject, opening, body, to, status, sent at                                                         |
+| `feed_items`     | the article queue: queued, funding, skipped or failed (3 tries), so no article goes to the AI twice                                                                |
+| `credit_usage`   | AI requests per provider, for the daily caps                                                                                                                       |
+| `do_not_contact` | email or domain, reason, date                                                                                                                                      |
+| `settings`       | templates, resume file name, daily limit, skills summary, finders switched off, last feed check                                                                    |
+| `ai_cache`       | hash of job and input, validated JSON result, model used                                                                                                           |
 
 Sample rows have `is_sample = true`. `pnpm db:seed` adds them and `pnpm db:seed --remove` takes them out.
 
@@ -126,19 +126,23 @@ interface EmailFinder {
 	name: string;
 	label: string;
 	isConfigured(): boolean;
-	find(input: { fullName: string; domain: string; siteEmails: readonly string[] }): Promise<FinderResult>;
+	find(input: {
+		fullName: string;
+		domain: string;
+		siteEmails: readonly string[];
+	}): Promise<FinderResult>;
 }
 ```
 
 Order, stopping at the first **verified** email:
 
-| Finder                    | Cost                                         | Notes                                              |
-| ------------------------- | -------------------------------------------- | -------------------------------------------------- |
-| Their website             | free                                         | an address the site prints that matches the name   |
-| Skrapp                    | 1 credit per answer with an address          | stop at 50 credits a month                         |
-| Apify `loice/email-finder` | about $0.005 per found email                | verified only                                      |
-| Apify `pnda/email-finder`  | about $0.005 per run + $0.005 per found     | free plan: about 50 people a month                 |
-| Manual                    | none                                         | "Add email myself", always shown as not verified   |
+| Finder                     | Cost                                    | Notes                                            |
+| -------------------------- | --------------------------------------- | ------------------------------------------------ |
+| Their website              | free                                    | an address the site prints that matches the name |
+| Skrapp                     | 1 credit per answer with an address     | stop at 50 credits a month                       |
+| Apify `loice/email-finder` | about $0.005 per found email            | verified only                                    |
+| Apify `pnda/email-finder`  | about $0.005 per run + $0.005 per found | free plan: about 50 people a month               |
+| Manual                     | none                                    | "Add email myself", always shown as not verified |
 
 - Search only when the user presses "Reveal email" on one person, on a startup they kept.
 - Save every result, including not found. A provider that answered, charged anything, or started an Apify run is never called again for that person.
@@ -155,11 +159,11 @@ Order, stopping at the first **verified** email:
 
 ## 7. AI
 
-| Job                                         | Main              | Backup |
-| ------------------------------------------- | ----------------- | ------ |
+| Job                                                   | Main              | Backup |
+| ----------------------------------------------------- | ----------------- | ------ |
 | Extract company, round, amount and founders from news | Gemini Flash-Lite | Groq   |
-| Extract facts, score fit                    | Gemini Flash-Lite | Groq   |
-| Write the email opening                     | Gemini Flash      | Groq   |
+| Extract facts, score fit                              | Gemini Flash-Lite | Groq   |
+| Write the email opening                               | Gemini Flash      | Groq   |
 
 - Model names come from environment variables, never hardcoded.
 - All calls go through `lib/server/ai`. Nothing else imports an AI SDK.

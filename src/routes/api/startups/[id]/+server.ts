@@ -5,6 +5,7 @@ import {
 	addPerson,
 	decide,
 	PipelineError,
+	rejectWebsiteGuess,
 	setWebsite,
 	undoDecision
 } from '#lib/server/pipeline/draft.js';
@@ -12,7 +13,7 @@ import { researchExisting } from '#lib/server/research/index.js';
 import type { RequestHandler } from './$types';
 
 const input = z.discriminatedUnion('action', [
-	z.object({ action: z.enum(['keep', 'skip', 'undo', 'research']) }),
+	z.object({ action: z.enum(['keep', 'skip', 'undo', 'research', 'reject_website']) }),
 	z.object({
 		action: z.literal('add_fact'),
 		text: z.string().trim().min(10, 'Write the fact in a sentence.').max(300),
@@ -31,7 +32,7 @@ const input = z.discriminatedUnion('action', [
 	})
 ]);
 
-/** Keep, Skip, Undo, research, a pasted fact, a website or a person added by hand. */
+/** Keep, Skip, Undo, research, "No" to a suggested website, a pasted fact, a website or a person added by hand. */
 export const POST: RequestHandler = async ({ params, request }) => {
 	const id = Number(params.id);
 	const parsed = input.safeParse(await request.json().catch(() => null));
@@ -45,6 +46,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		else if (body.action === 'skip') await decide(id, 'skipped');
 		else if (body.action === 'keep') await decide(id, 'kept');
 		else if (body.action === 'undo') await undoDecision(id);
+		else if (body.action === 'reject_website') await rejectWebsiteGuess(id);
 		else {
 			if (body.action === 'set_website') await setWebsite(id, body.website);
 			const last = await researchExisting(id);

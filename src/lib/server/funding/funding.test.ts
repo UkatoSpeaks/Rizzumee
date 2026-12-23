@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { AiError } from '#lib/server/ai/ask.js';
 import type { FundingExtraction } from '#lib/server/ai/schemas.js';
-import { discover, type Deal, type DiscoverDeps } from './discover';
+import {
+	checkFeeds,
+	drainQueue,
+	MAX_TRIES,
+	relevantText,
+	type Deal,
+	type FeedDeps,
+	type QueuedArticle,
+	type QueueDeps
+} from './discover';
 import { looksLikeFunding, parseFeed } from './feeds';
 import { companyLinkedin, linkedinSearch, nameKey, personLinkedin, pickWebsite } from './match';
 
@@ -117,16 +127,39 @@ const deal = (
 	...over
 });
 
+/** An in-memory queue with the same rules as feed_items: one row per URL, newest first. */
 function setup(feeds: Record<string, string>, answers: FundingExtraction['deals'][]) {
 	const saved: Deal[] = [];
-	const seen = new Set<string>();
 	const byKey = new Map<string, Deal>();
+	const rows = new Map<string, QueuedArticle & { outcome: string; tries: number }>();
+	const order: string[] = [];
+	const waits: (string | null)[] = [];
 	let aiCalls = 0;
-	const d: DiscoverDeps = {
+	const feed: FeedDeps = {
 		getFeed: async (url) => {
 			if (feeds[url]) return feeds[url];
 			throw new Error('The site answered 403.');
 		},
+		enqueue: async (items) => {
+			let n = 0;
+			for (const i of items) {
+				if (rows.has(i.link)) continue;
+				rows.set(i.link, {
+					url: i.link,
+					feed: i.feed,
+					title: i.title,
+					html: i.html,
+					publishedAt: i.publishedAt,
+					outcome: 'queued',
+					tries: 0
+				});
+				n++;
+			}
+			return n;
+		},
+		now: () => NOW
+	};
+	const queue: QueueDeps = {
 		getArticle: async () => '<html><body><article><p>short</p></article></body></html>',
 		extract: async () => {
 			aiCalls++;
@@ -138,70 +171,153 @@ function setup(feeds: Record<string, string>, answers: FundingExtraction['deals'
 				fallback: null
 			};
 		},
-		seen: async (urls) => new Set(urls.filter((u) => seen.has(u))),
-		markSeen: async (rows) => rows.forEach((r) => seen.add(r.url)),
+		next: async () => {
+			const left = [...rows.values()]
+				.filter((r) => r.outcome === 'queued' && r.tries < MAX_TRIES)
+				.sort((x, y) => (y.publishedAt?.getTime() ?? 0) - (x.publishedAt?.getTime() ?? 0));
+			if (left[0]) order.push(left[0].url);
+			return left[0] ?? null;
+		},
+		done: async (url, outcome) => {
+			const r = rows.get(url);
+			if (r) r.outcome = outcome;
+		},
+		failed: async (url) => {
+			const r = rows.get(url);
+			if (r && ++r.tries >= MAX_TRIES) r.outcome = 'failed';
+		},
 		// Same rule as the database: one row per name key.
 		saveDeal: async (x) => {
 			saved.push(x);
-			if (byKey.has(x.nameKey)) return 'merged';
+			if (byKey.has(x.nameKey)) return { id: 1, result: 'merged' };
 			byKey.set(x.nameKey, x);
-			return 'added';
+			return { id: byKey.size, result: 'added' };
 		},
+		sleep: async () => undefined,
+		onWait: (r) => waits.push(r),
 		now: () => NOW
 	};
-	return { d, saved, byKey, aiCalls: () => aiCalls };
+	const run = async () => ({ feeds: await checkFeeds(feed), queue: await drainQueue(queue) });
+	return { feed, queue, run, saved, byKey, rows, order, waits, aiCalls: () => aiCalls };
 }
 
-describe('discover', () => {
+describe('feed check and queue', () => {
 	it('extracts a seed deal with website, LinkedIn and founders, and skips a feed that fails', async () => {
-		const { d, saved } = setup(
+		const { run, saved } = setup(
 			{
 				'https://inc42.com/feed/': rss(
 					item('Acme Labs raises $2M seed round', 'https://inc42.com/buzz/acme')
 				)
 			},
-			[[deal()]]
+			[
+				[
+					deal({
+						whatItDoes: 'AI that reads invoices',
+						whatItDoesQuote:
+							'Acme Labs was founded by Asha Rao and Vikram Shah in 2024 to read invoices with AI.'
+					})
+				]
+			]
 		);
-		const s = await discover(d);
-		expect(s.feeds.find((f) => f.name === 'YourStory')).toMatchObject({
+		const s = await run();
+		expect(s.feeds.feeds.find((f) => f.name === 'YourStory')).toMatchObject({
 			ok: false,
 			error: 'The site answered 403.'
 		});
-		expect(s).toMatchObject({ candidates: 1, added: 1, merged: 0, aiError: null });
+		expect(s.feeds).toMatchObject({ headlines: 1, queued: 1 });
+		expect(s.queue).toMatchObject({ checked: 1, added: 1, merged: 0, stopped: 'empty' });
 		expect(saved[0]).toMatchObject({
 			name: 'Acme Labs',
 			domain: 'acmelabs.ai',
 			linkedinUrl: 'https://www.linkedin.com/company/acme-labs',
 			round: 'Seed',
 			amountUsd: 2_000_000,
+			description: 'AI that reads invoices',
 			founders: [{ name: 'Asha Rao', linkedinUrl: 'https://www.linkedin.com/in/asha-rao-12' }]
 		});
 	});
 
-	it('merges the same startup reported by two feeds', async () => {
-		const { d, byKey } = setup(
+	it('drops a description without its sentence', async () => {
+		const { run, saved } = setup(
+			{ 'https://inc42.com/feed/': rss(item('Acme Labs raises $2M seed', 'https://inc42.com/a')) },
+			[
+				[
+					deal({
+						whatItDoes: 'Rockets',
+						whatItDoesQuote: 'Acme Labs builds rockets for the moon and mars.'
+					})
+				]
+			]
+		);
+		await run();
+		expect(saved[0].description).toBe('');
+	});
+
+	it('merges the same startup reported by two feeds, one article at a time, newest first', async () => {
+		const { run, byKey, order, aiCalls } = setup(
 			{
 				'https://inc42.com/feed/': rss(
-					item('Acme Labs raises $2M seed', 'https://inc42.com/buzz/acme')
+					item(
+						'Acme Labs raises $2M seed',
+						'https://inc42.com/buzz/acme',
+						'Mon, 21 Dec 2026 08:00:00 +0000'
+					)
 				),
 				'https://entrackr.com/rss': rss(
-					item('Acme raises seed funding', 'https://entrackr.com/acme')
+					item(
+						'Acme raises seed funding',
+						'https://entrackr.com/acme',
+						'Tue, 22 Dec 2026 08:00:00 +0000'
+					)
 				)
 			},
-			// Both articles go to the AI in one batch.
-			[[deal(), deal({ article: 1, company: 'Acme' })]]
+			[[deal({ company: 'Acme' })], [deal()]]
 		);
-		const s = await discover(d);
-		expect(s).toMatchObject({ added: 1, merged: 1 });
+		const s = await run();
+		expect(s.queue).toMatchObject({ added: 1, merged: 1 });
 		expect(byKey.size).toBe(1);
+		expect(aiCalls()).toBe(2);
+		expect(order).toEqual(['https://entrackr.com/acme', 'https://inc42.com/buzz/acme']);
+	});
+
+	it('saves each startup as soon as it is found', async () => {
+		const { run, queue, saved } = setup(
+			{
+				'https://inc42.com/feed/': rss(
+					item(
+						'Acme Labs raises $2M seed',
+						'https://inc42.com/a',
+						'Tue, 22 Dec 2026 08:00:00 +0000'
+					) +
+						item('Beta raises seed round', 'https://inc42.com/b', 'Mon, 21 Dec 2026 08:00:00 +0000')
+				)
+			},
+			[[deal()], []]
+		);
+		const seenWhenSecondAsked: number[] = [];
+		const extract = queue.extract.bind(queue);
+		queue.extract = async (a) => {
+			seenWhenSecondAsked.push(saved.length);
+			return extract(a);
+		};
+		await run();
+		expect(seenWhenSecondAsked).toEqual([0, 1]);
 	});
 
 	it('drops values without a supporting sentence, later rounds and old news', async () => {
-		const { d, saved } = setup(
+		const { run, saved } = setup(
 			{
 				'https://inc42.com/feed/': rss(
-					item('Acme Labs raises $2M seed', 'https://inc42.com/a') +
-						item('Beta raises seed round', 'https://inc42.com/b') +
+					item(
+						'Acme Labs raises $2M seed',
+						'https://inc42.com/a',
+						'Tue, 22 Dec 2026 08:00:00 +0000'
+					) +
+						item(
+							'Beta raises seed round',
+							'https://inc42.com/b',
+							'Mon, 21 Dec 2026 08:00:00 +0000'
+						) +
 						item(
 							'Gamma raises seed round',
 							'https://inc42.com/c',
@@ -210,10 +326,9 @@ describe('discover', () => {
 				)
 			},
 			[
+				[deal({ amountQuote: 'Acme raised $20 million from everyone in a big round.' })],
 				[
-					deal({ amountQuote: 'Acme raised $20 million from everyone in a big round.' }),
 					deal({
-						article: 1,
 						company: 'Beta',
 						companyQuote: 'Beta raised $5M in a Series B round today.',
 						round: 'Series B or later'
@@ -221,9 +336,9 @@ describe('discover', () => {
 				]
 			]
 		);
-		const s = await discover(d);
-		// Gamma is older than 60 days, so the AI never sees it.
-		expect(s.candidates).toBe(2);
+		const s = await run();
+		// Gamma is older than 60 days, so it is never queued.
+		expect(s.feeds.queued).toBe(2);
 		expect(saved).toHaveLength(1);
 		expect(saved[0]).toMatchObject({ amountUsd: null, amountText: null });
 	});
@@ -232,21 +347,68 @@ describe('discover', () => {
 		const feeds = {
 			'https://inc42.com/feed/': rss(item('Acme Labs raises $2M seed', 'https://inc42.com/a'))
 		};
-		const { d, aiCalls } = setup(feeds, [[deal()]]);
-		await discover(d);
-		const again = await discover(d);
-		expect(again.candidates).toBe(0);
+		const { run, aiCalls } = setup(feeds, [[deal()]]);
+		await run();
+		const again = await run();
+		expect(again.feeds.queued).toBe(0);
 		expect(aiCalls()).toBe(1);
 	});
 
-	it('shows the AI error and leaves the articles for next time', async () => {
-		const { d } = setup(
+	it('keeps the queue after a failure, waits and tries again', async () => {
+		const { run, queue, rows, waits } = setup(
+			{ 'https://inc42.com/feed/': rss(item('Acme Labs raises $2M seed', 'https://inc42.com/a')) },
+			[[deal()]]
+		);
+		const extract = queue.extract.bind(queue);
+		let calls = 0;
+		queue.extract = async (a) => {
+			if (++calls === 1) throw new AiError('Gemini 503 and Groq 429.');
+			return extract(a);
+		};
+		const s = await run();
+		expect(s.queue).toMatchObject({ added: 1, stopped: 'empty' });
+		expect(waits[0]).toMatch(/Trying again in 2 minutes/);
+		expect(rows.get('https://inc42.com/a')?.outcome).toBe('funding');
+	});
+
+	it('stops at a daily limit and leaves the articles queued', async () => {
+		const { run, queue, rows } = setup(
 			{ 'https://inc42.com/feed/': rss(item('Acme Labs raises $2M seed', 'https://inc42.com/a')) },
 			[]
 		);
-		d.extract = async () => Promise.reject(new Error('No AI is connected.'));
-		const s = await discover(d);
-		expect(s.aiError).toBe('No AI is connected.');
-		expect(await d.seen(['https://inc42.com/a'])).toEqual(new Set());
+		queue.extract = async () => Promise.reject(new AiError('Out for today.', true));
+		const s = await run();
+		expect(s.queue).toMatchObject({ stopped: 'daily', checked: 0 });
+		expect(rows.get('https://inc42.com/a')).toMatchObject({ outcome: 'queued', tries: 0 });
+	});
+
+	it('sets an article aside after 3 tries and stops after 3 failures in a row', async () => {
+		const { run, queue, rows } = setup(
+			{ 'https://inc42.com/feed/': rss(item('Acme Labs raises $2M seed', 'https://inc42.com/a')) },
+			[]
+		);
+		queue.extract = async () => Promise.reject(new Error('No AI is connected.'));
+		const s = await run();
+		expect(s.queue).toMatchObject({ stopped: 'error', error: 'No AI is connected.' });
+		expect(rows.get('https://inc42.com/a')).toMatchObject({ outcome: 'failed', tries: 3 });
+	});
+});
+
+describe('relevantText', () => {
+	it('sends the opening and the funding paragraphs only, within the limit', () => {
+		const text = [
+			'Acme Labs has raised $2 million in a seed round.',
+			'It was a sunny day.',
+			'The weather stayed fine.',
+			'Asha Rao, co-founder, said the money goes to hiring.',
+			'Cricket scores were high.'
+		].join('\n');
+		const out = relevantText('Acme raises', text);
+		expect(out).toContain('Asha Rao, co-founder');
+		expect(out).toContain('It was a sunny day.');
+		expect(out).not.toContain('Cricket');
+		expect(
+			relevantText('t', `${'Raised a seed round. '.repeat(40)}\n`.repeat(20)).length
+		).toBeLessThanOrEqual(2_500);
 	});
 });

@@ -31,6 +31,26 @@ export const GEMINI_LIMITS: Limits = {
 };
 
 export class LimitError extends Error {}
+/** The free requests for the day are used up: waiting minutes will not help. */
+export class DailyLimitError extends LimitError {}
+
+/** For background work: wait instead of failing, and say why it is waiting. */
+export interface Pace {
+	sleep(ms: number): Promise<void>;
+	onWait(reason: string): void;
+}
+
+/** "7.66s", "2m59.56s" or "1h2m3s" (Groq's reset headers) to milliseconds; null if unreadable. */
+export function parseDuration(raw: string | null): number | null {
+	const m = raw
+		?.trim()
+		.match(
+			/^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/
+		);
+	if (!m || !raw?.trim()) return null;
+	const [, h, min, sec, ms] = m.map((x) => (x ? Number(x) : 0));
+	return Math.ceil(((h * 60 + min) * 60 + sec) * 1000 + ms);
+}
 
 const MINUTE = 60_000;
 
@@ -53,38 +73,72 @@ const wait = (ms: number) => {
 
 export function createLimiter(limits: Limits, deps: LimiterDeps) {
 	const recent: { at: number; tokens: number }[] = [];
+	// What the provider itself last said: tokens left this minute and when that window resets.
+	let server: { remaining: number; until: number } | null = null;
 	const prune = (now: number) => {
 		while (recent.length && recent[0].at <= now - MINUTE) recent.shift();
 	};
 
+	/** Why a request of `tokens` cannot go now, and how long until it can; null when it can. */
+	function minuteBlock(now: number, tokens: number): { reason: string; ms: number } | null {
+		if (recent.length >= limits.requestsPerMinute)
+			return {
+				reason: `${limits.name}'s free limit of ${limits.requestsPerMinute} requests a minute is reached.`,
+				ms: recent[0].at + MINUTE - now
+			};
+		const used = recent.reduce((n, r) => n + r.tokens, 0);
+		if (used + tokens > limits.tokensPerMinute) {
+			let freed = used;
+			const until = recent.find((r) => (freed -= r.tokens) + tokens <= limits.tokensPerMinute);
+			return {
+				reason: `${limits.name}'s free limit of ${limits.tokensPerMinute} tokens a minute is reached.`,
+				ms: Math.max(1, (until?.at ?? now) + MINUTE - now)
+			};
+		}
+		if (server && server.until > now && server.remaining < tokens)
+			return {
+				reason: `${limits.name} has ${Math.max(0, server.remaining)} of its ${limits.tokensPerMinute} tokens a minute left.`,
+				ms: server.until - now
+			};
+		return null;
+	}
+
 	return {
-		/** Throws a LimitError naming the limit and when to try again, or reserves the request. */
-		async reserve(promptTokens: number): Promise<{ settle(actualTokens: number | null): void }> {
-			const now = deps.now();
-			prune(now);
+		/** The provider's own count (Groq's rate-limit headers), so our estimate never runs ahead of it. */
+		observe(remainingTokens: number | null, resetMs: number | null) {
+			if (remainingTokens === null || resetMs === null) return;
+			server = { remaining: remainingTokens, until: deps.now() + resetMs };
+		},
+
+		/**
+		 * Reserves the request, or throws a LimitError naming the limit and when to try again.
+		 * With `pace`, a per-minute limit waits instead; the daily limit always throws.
+		 */
+		async reserve(
+			promptTokens: number,
+			pace?: Pace
+		): Promise<{ settle(actualTokens: number | null): void }> {
 			const tokens = promptTokens + limits.maxOutputTokens;
 			if (tokens > limits.tokensPerMinute)
 				throw new LimitError(
 					`This request is about ${tokens} tokens, more than ${limits.name}'s free limit of ${limits.tokensPerMinute} a minute.`
 				);
-			if (recent.length >= limits.requestsPerMinute)
-				throw new LimitError(
-					`${limits.name}'s free limit of ${limits.requestsPerMinute} requests a minute is reached. Try again in ${wait(recent[0].at + MINUTE - now)}.`
-				);
-			const used = recent.reduce((n, r) => n + r.tokens, 0);
-			if (used + tokens > limits.tokensPerMinute) {
-				let freed = used;
-				const until = recent.find((r) => (freed -= r.tokens) + tokens <= limits.tokensPerMinute);
-				throw new LimitError(
-					`${limits.name}'s free limit of ${limits.tokensPerMinute} tokens a minute is reached. Try again in ${wait((until?.at ?? now) + MINUTE - now)}.`
-				);
-			}
 			if ((await deps.requestsToday()) >= limits.requestsPerDay)
-				throw new LimitError(
+				throw new DailyLimitError(
 					`${limits.name}'s free limit of ${limits.requestsPerDay} requests a day is reached. Try again tomorrow.`
 				);
-			const entry = { at: now, tokens };
+			for (;;) {
+				const now = deps.now();
+				prune(now);
+				const blocked = minuteBlock(now, tokens);
+				if (!blocked) break;
+				if (!pace) throw new LimitError(`${blocked.reason} Try again in ${wait(blocked.ms)}.`);
+				pace.onWait(`${blocked.reason} Waiting ${wait(blocked.ms)}.`);
+				await pace.sleep(blocked.ms);
+			}
+			const entry = { at: deps.now(), tokens };
 			recent.push(entry);
+			if (server && server.until > entry.at) server.remaining -= tokens;
 			await deps.record();
 			return {
 				settle(actual) {

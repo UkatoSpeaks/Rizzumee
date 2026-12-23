@@ -8,7 +8,7 @@ import { extractPrompt, type PageForAi } from './prompts/extract';
 import { openingPrompt, type FactForAi } from './prompts/opening';
 import { fundingPrompt, type ArticleForAi } from './prompts/funding';
 import { extractionSchema, fundingSchema, openingSchema } from './schemas';
-import { createLimiter, GEMINI_LIMITS, GROQ_LIMITS, type Limits } from './limits';
+import { createLimiter, GEMINI_LIMITS, GROQ_LIMITS, type Limits, type Pace } from './limits';
 import { gemini, groq } from './providers';
 
 const dbCache: AiCache = {
@@ -54,16 +54,38 @@ const WRITING_TIMEOUT_MS = 12_000;
 const backup = () =>
 	groq(config.groq.key, config.groq.model, groqLimiter, GROQ_LIMITS.maxOutputTokens);
 
-/** Pages that have not changed hash to the same key, so they are not re-extracted. */
-export function extractStartup(pages: PageForAi[]) {
-	return askJson([fast(), backup()], extractPrompt(pages), extractionSchema, {
-		cache: dbCache
-	});
+/** Gemini's "high demand" 503s usually pass within minutes, so the background queue waits this long first. */
+export const GEMINI_BUSY_DELAYS_MS = [30_000, 60_000, 120_000];
+
+/**
+ * Flash-Lite then Groq. With `pace` (background work) a busy Gemini is waited out and Groq's
+ * per-minute limit is waited for, instead of failing.
+ */
+function fastJob(pace?: Pace) {
+	return [
+		gemini(
+			config.gemini.key,
+			config.gemini.fast,
+			undefined,
+			undefined,
+			geminiLimiter,
+			pace && { ...pace, delaysMs: GEMINI_BUSY_DELAYS_MS }
+		),
+		groq(config.groq.key, config.groq.model, groqLimiter, GROQ_LIMITS.maxOutputTokens, pace)
+	];
 }
 
-/** Funding deals from a batch of news articles, with Flash-Lite. */
-export function extractFunding(articles: ArticleForAi[]) {
-	return askJson([fast(), backup()], fundingPrompt(articles), fundingSchema, { cache: dbCache });
+/** Pages that have not changed hash to the same key, so they are not re-extracted. */
+export function extractStartup(pages: PageForAi[], pace?: Pace) {
+	return askJson(fastJob(pace), extractPrompt(pages), extractionSchema, { cache: dbCache });
+}
+
+/**
+ * Funding deals from news articles, with Flash-Lite. Runs in the background, so with `pace` it
+ * waits out a busy Gemini and Groq's per-minute limit instead of failing.
+ */
+export function extractFunding(articles: ArticleForAi[], pace?: Pace) {
+	return askJson(fastJob(pace), fundingPrompt(articles), fundingSchema, { cache: dbCache });
 }
 
 /**

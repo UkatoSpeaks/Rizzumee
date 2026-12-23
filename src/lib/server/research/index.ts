@@ -1,6 +1,7 @@
 // Wires research to the real fetcher, AI and database.
 import { eq } from 'drizzle-orm';
 import { extractStartup } from '#lib/server/ai/index.js';
+import type { Pace } from '#lib/server/ai/limits.js';
 import { db } from '#lib/server/db/index.js';
 import { startups } from '#lib/server/db/schema.js';
 import {
@@ -27,7 +28,7 @@ export function researchStartup(input: ResearchInput) {
  * Researches a startup already in the list (found by a feed, or its website just added).
  * Counts as an attempt even when it fails, so the daily limit of 8 holds; the error is saved.
  */
-export async function researchExisting(id: number): Promise<ResearchEvent | null> {
+export async function researchExisting(id: number, pace?: Pace): Promise<ResearchEvent | null> {
 	const [s] = await db.select().from(startups).where(eq(startups.id, id));
 	if (!s?.domain) throw new Error('Add the startup’s website first.');
 	await db.update(startups).set({ researchedAt: new Date() }).where(eq(startups.id, id));
@@ -38,7 +39,7 @@ export async function researchExisting(id: number): Promise<ResearchEvent | null
 		{ website: s.domain, articleUrl: s.sourceUrl ?? undefined, skipUnreadable: true },
 		{
 			getPage: (url) => fetcher.getPage(url),
-			extract: extractStartup,
+			extract: (pages) => extractStartup(pages, pace),
 			findByDomain: () => Promise.resolve(null),
 			save: (r) => updateResearchedStartup(id, r),
 			now: () => new Date()

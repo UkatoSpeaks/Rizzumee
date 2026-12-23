@@ -50,6 +50,11 @@ export const startups = pgTable('startups', {
 	/** Work addresses printed on the startup's own pages, read during research. */
 	siteEmails: jsonb('site_emails').$type<string[]>().notNull().default([]),
 	researchedAt: timestamp('researched_at', { withTimezone: true }),
+	/** A site whose page names the company but nothing else matched: the user answers "Is this them?". */
+	websiteGuess: jsonb('website_guess').$type<{ domain: string; title: string; url: string }>(),
+	/** Domains the user said are not this company, so they are never suggested again. */
+	websiteRejected: jsonb('website_rejected').$type<string[]>().notNull().default([]),
+	websiteCheckedAt: timestamp('website_checked_at', { withTimezone: true }),
 	/** new -> kept -> drafted | needs_fact, or new -> skipped. */
 	status: text('status', { enum: ['new', 'kept', 'skipped', 'drafted', 'needs_fact'] })
 		.notNull()
@@ -220,7 +225,14 @@ export const aiCache = pgTable('ai_cache', {
 export const feedItems = pgTable('feed_items', {
 	url: text('url').primaryKey(),
 	feed: text('feed').notNull(),
-	/** funding: kept; skipped: not an early round, too old or no company; error: could not be read. */
-	outcome: text('outcome').notNull(),
+	/** queued: waiting for the AI; funding: a deal was saved; skipped: not an early round; failed: 3 tries. */
+	outcome: text('outcome', { enum: ['queued', 'funding', 'skipped', 'failed'] }).notNull(),
+	title: text('title').notNull().default(''),
+	publishedAt: timestamp('published_at', { withTimezone: true }),
+	/** The feed's own article HTML, kept so the queue survives a restart. */
+	body: text('body').notNull().default(''),
+	tries: integer('tries').notNull().default(0),
+	error: text('error'),
+	processedAt: timestamp('processed_at', { withTimezone: true }),
 	seenAt: createdAt()
 });

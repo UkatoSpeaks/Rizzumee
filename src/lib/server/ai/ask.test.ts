@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { AiError, askJson, type AiCache } from './ask';
-import { createLimiter, LimitError, GROQ_LIMITS } from './limits';
-import { groq, ProviderError, RateLimitError, type Provider } from './providers';
+import { createLimiter, DailyLimitError, LimitError, GROQ_LIMITS, parseDuration } from './limits';
+import { gemini, groq, ProviderError, RateLimitError, type Provider } from './providers';
 import { openingProblems, openingSchema } from './schemas';
 import { openingPrompt } from './prompts/opening';
 import { extractPrompt } from './prompts/extract';
@@ -274,6 +274,62 @@ describe('Groq free plan limits', () => {
 		await expect(limiter.reserve(10)).rejects.toThrow(/100 requests a day is reached/);
 	});
 
+	it('in the background, waits for the minute to pass instead of failing', async () => {
+		const { limiter, tick } = setup();
+		await limiter.reserve(3000);
+		const waits: string[] = [];
+		await limiter.reserve(3000, {
+			sleep: async (ms) => void tick(ms),
+			onWait: (r) => waits.push(r)
+		});
+		expect(waits[0]).toMatch(/8000 tokens a minute is reached. Waiting 60 seconds/);
+	});
+
+	it('follows Groq’s own count from its headers', async () => {
+		const { limiter, tick } = setup();
+		limiter.observe(1000, 7_660);
+		await expect(limiter.reserve(100)).rejects.toThrow(
+			/Groq has 1000 of its 8000 tokens a minute left/
+		);
+		const slept: number[] = [];
+		await limiter.reserve(100, {
+			sleep: async (ms) => void (slept.push(ms), tick(ms)),
+			onWait: () => undefined
+		});
+		expect(slept).toEqual([7_660]);
+	});
+
+	it('reads Groq reset times', () => {
+		expect(parseDuration('7.66s')).toBe(7_660);
+		expect(parseDuration('2m59.56s')).toBe(179_560);
+		expect(parseDuration('250ms')).toBe(250);
+		expect(parseDuration('soon')).toBeNull();
+		expect(parseDuration(null)).toBeNull();
+	});
+
+	it('a daily limit never waits, even in the background', async () => {
+		const { limiter } = setup(100);
+		await expect(
+			limiter.reserve(10, { sleep: async () => undefined, onWait: () => undefined })
+		).rejects.toThrow(DailyLimitError);
+	});
+
+	it('Groq passes its rate-limit headers to the limiter, 429s included', async () => {
+		const { limiter } = setup();
+		const realFetch = globalThis.fetch;
+		globalThis.fetch = async () =>
+			new Response(JSON.stringify({ error: { message: 'slow down' } }), {
+				status: 429,
+				headers: { 'x-ratelimit-remaining-tokens': '0', 'x-ratelimit-reset-tokens': '5s' }
+			});
+		try {
+			await expect(groq('k', 'm', limiter).complete('s', 'u')).rejects.toThrow(RateLimitError);
+			await expect(limiter.reserve(10)).rejects.toThrow(/Try again in 5 seconds/);
+		} finally {
+			globalThis.fetch = realFetch;
+		}
+	});
+
 	it('the limiter stops Groq before any request is sent', async () => {
 		const { limiter } = setup(100);
 		const realFetch = globalThis.fetch;
@@ -288,6 +344,112 @@ describe('Groq free plan limits', () => {
 		} finally {
 			globalThis.fetch = realFetch;
 		}
+	});
+});
+
+describe('Gemini when busy', () => {
+	const ok = () =>
+		new Response(
+			JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"name":"x"}' }] } }] })
+		);
+	const busy = () =>
+		new Response(JSON.stringify({ error: { message: 'high demand' } }), { status: 503 });
+
+	async function withFetch(answers: (() => Response)[], fn: () => Promise<void>) {
+		const realFetch = globalThis.fetch;
+		let n = 0;
+		globalThis.fetch = async () => (answers[n++] ?? busy)();
+		try {
+			await fn();
+		} finally {
+			globalThis.fetch = realFetch;
+		}
+		return n;
+	}
+
+	it('waits 30, 60, then 120 seconds before giving up', async () => {
+		const slept: number[] = [];
+		const waits: string[] = [];
+		const pace = {
+			delaysMs: [30_000, 60_000, 120_000],
+			sleep: async (ms: number) => void slept.push(ms),
+			onWait: (r: string) => waits.push(r)
+		};
+		const sent = await withFetch([busy, busy, busy, busy], async () => {
+			await expect(
+				gemini('k', 'm', undefined, undefined, undefined, pace).complete('s', 'u')
+			).rejects.toThrow(ProviderError);
+		});
+		expect(slept).toEqual([30_000, 60_000, 120_000]);
+		expect(sent).toBe(4);
+		expect(waits[0]).toBe('Gemini is busy. Trying again in 30 seconds.');
+	});
+
+	it('carries on once Gemini answers, and then Groq is never needed', async () => {
+		const pace = { delaysMs: [30_000], sleep: async () => undefined, onWait: () => undefined };
+		await withFetch([busy, ok], async () => {
+			const groqCalls = fake('groq', ['{"name":"g"}']);
+			const r = await askJson(
+				[gemini('k', 'm', undefined, undefined, undefined, pace), groqCalls.provider],
+				prompt,
+				schema
+			);
+			expect(r.model).toBe('gemini:m');
+			expect(groqCalls.calls).toHaveLength(0);
+		});
+	});
+
+	it('falls back to Groq after the waits', async () => {
+		const pace = {
+			delaysMs: [30_000, 60_000, 120_000],
+			sleep: async () => undefined,
+			onWait: () => undefined
+		};
+		await withFetch([busy, busy, busy, busy], async () => {
+			const r = await askJson(
+				[
+					gemini('k', 'm', undefined, undefined, undefined, pace),
+					fake('groq', ['{"name":"g"}']).provider
+				],
+				prompt,
+				schema
+			);
+			expect(r.model).toBe('groq');
+		});
+	});
+
+	it('does not wait without a pace (the user is waiting)', async () => {
+		const sent = await withFetch([busy], async () => {
+			await expect(gemini('k', 'm').complete('s', 'u')).rejects.toThrow(/503/);
+		});
+		expect(sent).toBe(1);
+	});
+});
+
+describe('daily limits', () => {
+	it('marks the error when every AI is out for the day', async () => {
+		const e = await askJson(
+			[
+				fake('a', [new DailyLimitError('a day')]).provider,
+				fake('b', [new DailyLimitError('b day')]).provider
+			],
+			prompt,
+			schema
+		).catch((x: unknown) => x);
+		expect(e).toBeInstanceOf(AiError);
+		expect((e as AiError).dailyLimit).toBe(true);
+	});
+
+	it('does not when one is only busy', async () => {
+		const e = await askJson(
+			[
+				fake('a', [new DailyLimitError('a day')]).provider,
+				fake('b', [new RateLimitError('busy')]).provider
+			],
+			prompt,
+			schema
+		).catch((x: unknown) => x);
+		expect((e as AiError).dailyLimit).toBe(false);
 	});
 });
 

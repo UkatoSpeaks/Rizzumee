@@ -232,7 +232,20 @@ export async function setWebsite(startupId: number, website: string): Promise<vo
 		.where(eq(startups.domain, domain));
 	if (taken && taken.id !== startupId)
 		throw new PipelineError(`${domain} already belongs to ${taken.name} in your list.`);
-	await db.update(startups).set({ domain }).where(eq(startups.id, startupId));
+	await db.update(startups).set({ domain, websiteGuess: null }).where(eq(startups.id, startupId));
+}
+
+/** "No" on "Is this them?": that domain is never suggested for this startup again. */
+export async function rejectWebsiteGuess(startupId: number): Promise<void> {
+	const [s] = await db
+		.select({ guess: startups.websiteGuess, rejected: startups.websiteRejected })
+		.from(startups)
+		.where(eq(startups.id, startupId));
+	if (!s?.guess) return;
+	await db
+		.update(startups)
+		.set({ websiteGuess: null, websiteRejected: [...new Set([...s.rejected, s.guess.domain])] })
+		.where(eq(startups.id, startupId));
 }
 
 /** A person the user adds by hand. A LinkedIn link must be a linkedin.com/in/ profile. */

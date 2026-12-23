@@ -76,3 +76,42 @@ test('Find new startups shows when the feeds were last checked', async ({ page }
 	await expect(page.getByText(/Feeds not checked yet|Last checked/)).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Find new startups' })).toBeVisible();
 });
+
+test('a startup without a website shows "Needs website", with "Is this them?" and a paste box', async ({
+	page
+}) => {
+	const { default: postgres } = await import('postgres');
+	const { testDatabaseUrl } = await import('./test-db');
+	const sql = postgres(testDatabaseUrl(), { max: 1 });
+	try {
+		await sql`delete from startups where name_key = 'e2egreenaero'`;
+		await sql`insert into startups (name, name_key, round, score, website_checked_at, website_guess)
+			values ('Green Aero E2E', 'e2egreenaero', 'Seed', 99, now(),
+			${sql.json({ domain: 'greenaero.example', title: 'Green Aero Bags', url: 'https://greenaero.example/' })})`;
+		await page.goto('/today');
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Green Aero E2E/ })
+			.click();
+		await expect(page.locator('aside').getByText('Is this their site?')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Is this them?' })).toBeVisible();
+		await expect(page.getByRole('link', { name: /Green Aero Bags/ })).toHaveAttribute(
+			'href',
+			'https://greenaero.example/'
+		);
+		// "No" fetches nothing; the paste box and Google search take its place.
+		await page.getByRole('button', { name: 'No', exact: true }).click();
+		await expect(page.getByRole('heading', { name: 'Needs website' })).toBeVisible();
+		await expect(page.locator('aside').getByText('Needs website')).toBeVisible();
+		await expect(page.getByRole('link', { name: /Search Google/ })).toHaveAttribute(
+			'href',
+			/google\.com\/search\?q=Green%20Aero%20E2E%20startup/
+		);
+		await expect(page.getByLabel('Website of Green Aero E2E')).toBeVisible();
+		const [row] = await sql`select website_rejected from startups where name_key = 'e2egreenaero'`;
+		expect(row.website_rejected).toEqual(['greenaero.example']);
+	} finally {
+		await sql`delete from startups where name_key = 'e2egreenaero'`;
+		await sql.end();
+	}
+});

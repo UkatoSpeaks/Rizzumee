@@ -33,6 +33,10 @@ export interface Startup {
 	researchedAt: string | null;
 	/** Why research or drafting failed. */
 	lastError: string | null;
+	/** A site that names the company but nothing else matched: "Is this them?". */
+	websiteGuess?: { domain: string; title: string; url: string } | null;
+	/** True once the automatic website search has run. */
+	websiteChecked?: boolean;
 	isSample: boolean;
 }
 

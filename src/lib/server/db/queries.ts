@@ -93,6 +93,8 @@ function toStartup(r: typeof startups.$inferSelect): Startup {
 		decidedAt: r.decidedAt?.toISOString() ?? null,
 		researchedAt: r.researchedAt?.toISOString() ?? null,
 		lastError: r.lastError,
+		websiteGuess: r.websiteGuess,
+		websiteChecked: r.websiteCheckedAt !== null,
 		isSample: r.isSample
 	};
 }

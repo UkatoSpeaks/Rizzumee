@@ -28,6 +28,8 @@ Return only JSON:
       "amountText": string | null,    // the amount as written, e.g. "$2 million" or "Rs 15 Cr"
       "amountUsd": number | null,     // only when the article states the amount in US dollars
       "amountQuote": string | null,   // the sentence, copied exactly, that states the amount
+      "whatItDoes": string | null,    // what the startup makes or offers, in under 15 words
+      "whatItDoesQuote": string | null, // the sentence, copied exactly, that says what it does
       "founders": [ { "name": string, "role": string, "quote": string } ]
     }
   ]
@@ -48,5 +50,5 @@ export function fundingPrompt(articles: ArticleForAi[]): Prompt {
 			return `<article n="${a.n}">\nTitle: ${a.title.replace(/<\/?article/gi, '')}\n${text}\n</article>`;
 		})
 		.join('\n\n');
-	return { job: 'extract-funding-v1', system: SYSTEM, user: body };
+	return { job: 'extract-funding-v2', system: SYSTEM, user: body };
 }

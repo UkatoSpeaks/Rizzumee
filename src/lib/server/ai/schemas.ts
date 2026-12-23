@@ -170,6 +170,9 @@ export const fundingSchema = z.object({
 				amountText: z.string().trim().max(60).nullable(),
 				amountUsd: z.number().positive().max(5_000_000_000).nullable(),
 				amountQuote: quote.nullable(),
+				/** What the startup makes, in a few words, so its website can be recognised. */
+				whatItDoes: z.string().trim().max(200).nullish(),
+				whatItDoesQuote: quote.nullish(),
 				founders: z
 					.array(
 						z.object({

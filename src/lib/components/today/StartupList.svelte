@@ -49,7 +49,11 @@
 	}
 
 	const money = (s: Startup) =>
-		[s.round ?? 'Round unknown', amountOf(s), s.domain ? null : 'no website yet']
+		[
+			s.round ?? 'Round unknown',
+			amountOf(s),
+			s.domain ? null : s.websiteGuess ? 'Is this their site?' : 'Needs website'
+		]
 			.filter(Boolean)
 			.join(', ');
 </script>

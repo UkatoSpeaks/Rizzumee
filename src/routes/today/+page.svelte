@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -111,7 +111,22 @@
 	let finding = $state(false);
 	let findNote = $state('');
 
-	/** "Find new startups": checks the feeds now; research of the best ones goes on in the background. */
+	const discovery = $derived(data.discovery);
+	const busy = $derived(
+		Boolean(discovery?.checking || discovery?.working || discovery?.researching)
+	);
+	// While the queue works, reload every few seconds so startups appear as they are found.
+	let poll: ReturnType<typeof setInterval> | undefined;
+	$effect(() => {
+		if (busy && !poll) poll = setInterval(() => void invalidateAll(), 4000);
+		else if (!busy && poll) {
+			clearInterval(poll);
+			poll = undefined;
+		}
+	});
+	onDestroy(() => clearInterval(poll));
+
+	/** "Find new startups": reads the feeds now; the AI checks the articles in the background. */
 	async function findNew() {
 		if (finding) return;
 		finding = true;
@@ -121,17 +136,15 @@
 			const res = await fetch('/api/discover', { method: 'POST' });
 			const out = (await res.json().catch(() => null)) as {
 				message?: string;
-				added?: number;
-				merged?: number;
-				aiError?: string | null;
+				headlines?: number;
+				queued?: number;
 				feeds?: { name: string; ok: boolean; error?: string }[];
 			} | null;
 			if (!res.ok) throw new Error(out?.message ?? 'The check failed.');
 			const failed = (out?.feeds ?? []).filter((f) => !f.ok).map((f) => `${f.name} (${f.error})`);
 			findNote = [
-				`${out?.added ?? 0} new, ${out?.merged ?? 0} already known.`,
-				failed.length ? `Skipped: ${failed.join(', ')}.` : '',
-				out?.aiError ? `The AI could not read the articles: ${out.aiError}` : ''
+				`${out?.headlines ?? 0} funding headlines, ${out?.queued ?? 0} new to check. Startups appear here as they are found.`,
+				failed.length ? `Skipped: ${failed.join(', ')}.` : ''
 			]
 				.filter(Boolean)
 				.join(' ');
@@ -257,16 +270,22 @@
 			{/if}
 			{#if data.preview !== 'loading' && data.preview !== 'error'}
 				<p class="text-sm text-muted" aria-live="polite">
-					{#if finding || data.discovery?.running}
+					{#if finding || discovery?.checking}
 						Checking the feeds…
-					{:else if data.discovery?.lastCheckedAt}
-						Last checked {formatDateTime(data.discovery.lastCheckedAt)}
+					{:else if discovery?.lastCheckedAt}
+						Last checked {formatDateTime(discovery.lastCheckedAt)}
 					{:else}
 						Feeds not checked yet
 					{/if}
-					{#if data.discovery?.researching}<span class="block">
-							Researching the best ones…
+					{#if discovery && discovery.total > 0 && (discovery.working || discovery.checked < discovery.total)}<span
+							class="block"
+						>
+							<span class="tnum">{discovery.checked}</span> of
+							<span class="tnum">{discovery.total}</span> checked{discovery.working
+								? ''
+								: ', paused'}{#if discovery.waiting}. {discovery.waiting}{/if}
 						</span>{/if}
+					{#if discovery?.researching}<span class="block">Researching the best ones…</span>{/if}
 				</p>
 				<Button variant="outline" size="sm" onclick={findNew} disabled={finding}>
 					{finding ? 'Checking…' : 'Find new startups'}
@@ -276,9 +295,9 @@
 		</div>
 	</PageHead>
 
-	{#if findNote || data.discovery?.error}
+	{#if findNote || discovery?.error || discovery?.stopped}
 		<p class="mx-auto w-full max-w-app border-x border-b px-4 py-2 text-sm lg:px-8" role="status">
-			{findNote || `The last feed check failed: ${data.discovery?.error}`}
+			{findNote || discovery?.stopped || `The last feed check failed: ${discovery?.error ?? ''}`}
 		</p>
 	{/if}
 
@@ -346,10 +365,16 @@
 								</p>
 							{/if}
 							<div class="mt-6 flex flex-wrap gap-2">
-								<Button href={resolve('/review')} variant="primary">
-									Check emails <span class="tnum">({draftsWaiting})</span>
-								</Button>
-								<Button variant="outline" onclick={findNew} disabled={finding}>
+								{#if draftsWaiting > 0}
+									<Button href={resolve('/review')} variant="primary">
+										Check emails <span class="tnum">({draftsWaiting})</span>
+									</Button>
+								{/if}
+								<Button
+									variant={draftsWaiting > 0 ? 'outline' : 'primary'}
+									onclick={findNew}
+									disabled={finding}
+								>
 									{finding ? 'Checking…' : 'Find new startups'}
 								</Button>
 							</div>
