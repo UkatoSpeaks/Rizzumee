@@ -39,6 +39,10 @@ Nothing, on purpose. These limits are fixed in code (`src/lib/server/budget.ts`)
 - 10 emails a day by default (change it in Settings).
 - Writing to a second person at the same company asks you first.
 
+## Start at login (optional)
+
+`pnpm app:start-on-login` builds the app and runs it at http://127.0.0.1:4321 every time you log in, restarting it if it crashes. Logs go to `logs/app.log`. After code changes run `pnpm app:update`. `pnpm app:stop-on-login` removes it. `pnpm dev` (port 5173) still works alongside it.
+
 ## Commands
 
 ```sh

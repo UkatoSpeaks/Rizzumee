@@ -33,3 +33,6 @@ test-results
 
 # Private files: resume and other uploads
 /data/
+
+# App logs (production server started at login)
+/logs/
